@@ -43,6 +43,14 @@ function getModelInstance(provider, apiKey, modelId) {
       });
       return perplexity(modelId || 'llama-3.1-sonar-large-128k-online'); // Live web browsing!
 
+    case 'openrouter':
+      const openrouterChat = createOpenAI({
+        name: 'openrouter',
+        baseURL: 'https://openrouter.ai/api/v1',
+        apiKey
+      });
+      return openrouterChat(modelId || 'openai/gpt-4o-mini');
+
     case 'together':
       const together = createTogetherAI({ apiKey });
       return together(modelId || 'Qwen/Qwen2.5-72B-Instruct-Turbo'); // Top open-source coding benchmark winner

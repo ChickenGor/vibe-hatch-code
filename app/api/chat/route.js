@@ -40,6 +40,14 @@ function getModelInstance(provider, apiKey, modelId) {
       });
       return perplexity(modelId || 'llama-3.1-sonar-large-128k-online');
 
+    case 'openrouter':
+      const openrouter = createOpenAI({
+        name: 'openrouter',
+        baseURL: 'https://openrouter.ai/api/v1',
+        apiKey
+      });
+      return openrouter(modelId || 'openai/gpt-4o-mini');
+
     case 'together':
       const together = togetherai({ apiKey });
       return together(modelId || 'Qwen/Qwen2.5-72B-Instruct-Turbo');

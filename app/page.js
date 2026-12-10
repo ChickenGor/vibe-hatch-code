@@ -284,6 +284,13 @@ const PROVIDER_MODELS = {
   perplexity: [
     { id: 'llama-3.1-sonar-large-128k-online', name: 'Sonar Large Online' }
   ],
+  openrouter: [
+    { id: 'openai/gpt-4o-mini', name: 'GPT-4o Mini via OpenRouter' },
+    { id: 'anthropic/claude-3.5-sonnet', name: 'Claude 3.5 Sonnet via OpenRouter' },
+    { id: 'google/gemini-2.5-flash', name: 'Gemini 2.5 Flash via OpenRouter' },
+    { id: 'deepseek/deepseek-chat', name: 'DeepSeek Chat via OpenRouter' },
+    { id: 'meta-llama/llama-3.3-70b-instruct', name: 'Llama 3.3 70B via OpenRouter' }
+  ],
   ollama: [
     { id: 'qwen2.5-coder:32b', name: 'Qwen 2.5 Coder 32b' },
     { id: 'llama3.2', name: 'Llama 3.2' }
@@ -699,7 +706,7 @@ export default function VibeHatchWizard() {
   // Theme & API key sync
   useEffect(() => {
     const loadedKeys = {};
-    const providersList = ['google', 'anthropic', 'openai', 'groq', 'deepseek', 'grok', 'kimi', 'mistral', 'together', 'perplexity', 'ollama'];
+    const providersList = ['google', 'anthropic', 'openai', 'groq', 'deepseek', 'grok', 'kimi', 'mistral', 'together', 'perplexity', 'openrouter', 'ollama'];
     providersList.forEach(p => {
       const key = localStorage.getItem(`vibe_hatch_key_${p}`);
       if (key) loadedKeys[p] = key;
@@ -957,7 +964,7 @@ export default function VibeHatchWizard() {
     const question = chatInput.trim();
     if (!question || isCouncilLoading) return;
     const participants = STUDIO_AGENTS.map((agent) => {
-      const assignment = roleAssignments[agent.id];
+      const assignment = roleAssignments[agent.id] || {};
       return { roleId: agent.id, provider: assignment.provider, modelId: assignment.modelId, apiKey: customKeys[assignment.provider] || null };
     }).filter((participant) => participant.provider === 'ollama' || participant.apiKey);
 
@@ -981,12 +988,22 @@ export default function VibeHatchWizard() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Council round failed.');
       const councilMessages = data.replies.map((reply) => ({ role: 'assistant', agentId: reply.roleId, provider: reply.provider, modelId: reply.modelId, content: reply.content }));
-      councilMessages.push({ role: 'assistant', agentId: 'atlas', provider: roleAssignments.atlas?.provider, modelId: roleAssignments.atlas?.modelId, isSummary: true, content: data.summary });
+      if (data.summary) {
+        const summarizer = data.summarizer || {};
+        councilMessages.push({ role: 'assistant', agentId: summarizer.roleId || 'atlas', provider: summarizer.provider || roleAssignments.atlas?.provider, modelId: summarizer.modelId || roleAssignments.atlas?.modelId, isSummary: true, content: data.summary });
+      }
       setConversation((current) => [...current, ...councilMessages]);
       setActiveAgentId('atlas');
       setIsPreviewOpen(true);
+      const failureNotes = [];
+      if (Array.isArray(data.failures) && data.failures.length) {
+        failureNotes.push(`${data.failures.map((failure) => failure.name || failure.roleId).join(', ')} could not respond and were skipped.`);
+      }
+      if (!data.summary) failureNotes.push('The council summary could not be generated.');
+      if (failureNotes.length) setErrorMessage(failureNotes.join(' '));
     } catch (error) {
       setErrorMessage(error.message);
+      setChatInput(question);
       setConversation((current) => current.filter((message) => message !== founderMessage));
     } finally {
       setIsCouncilLoading(false);
@@ -1172,6 +1189,7 @@ export default function VibeHatchWizard() {
       mistral: "https://console.mistral.ai/api-keys",
       together: "https://api.together.ai/settings/api-keys",
       perplexity: "https://www.perplexity.ai/settings/api",
+      openrouter: "https://openrouter.ai/settings/keys",
       ollama: "https://ollama.com"
     };
     return links[provider] || "#";
@@ -1208,9 +1226,13 @@ export default function VibeHatchWizard() {
   };
 
   const copyOpenCodeHandoff = async () => {
-    await navigator.clipboard.writeText(buildOpenCodeHandoff());
-    setHandoffCopied(true);
-    setTimeout(() => setHandoffCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(buildOpenCodeHandoff());
+      setHandoffCopied(true);
+      setTimeout(() => setHandoffCopied(false), 2000);
+    } catch {
+      setErrorMessage('Clipboard copy was blocked by the browser. Use “Download task (.md)” instead.');
+    }
   };
 
   const downloadOpenCodeHandoff = () => {
@@ -1578,6 +1600,12 @@ export default function VibeHatchWizard() {
 
         {/* Dynamic center workspace */}
         <div className="flex-1 overflow-hidden px-4 md:px-8 py-6 flex flex-col min-h-0">
+          {errorMessage && (
+            <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+              <span>{errorMessage}</span>
+              <button type="button" onClick={() => setErrorMessage('')} className="shrink-0 cursor-pointer font-bold" aria-label="Dismiss error">✕</button>
+            </div>
+          )}
           {isChatFresh ? (
             <div className="max-w-3xl w-full mx-auto text-left space-y-6 mt-[7vh] mb-auto animate-fade-in">
               <div className="rounded-2xl border p-5 md:p-6" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
@@ -2421,6 +2449,7 @@ export default function VibeHatchWizard() {
                 { id: 'mistral', name: 'Mistral' },
                 { id: 'together', name: 'Together' },
                 { id: 'perplexity', name: 'Perplexity' },
+                { id: 'openrouter', name: 'OpenRouter' },
                 { id: 'ollama', name: 'Ollama' }
               ].map((prov) => (
                 <button
@@ -2492,8 +2521,9 @@ export default function VibeHatchWizard() {
                   placeholder={
                     provider === 'google' ? "Paste key (e.g., AIzaSy...)" :
                       provider === 'anthropic' ? "Paste key (e.g., sk-ant-...)" :
-                        provider === 'ollama' ? "No key needed (Localhost)" :
-                          "Paste key (e.g., sk-...)"
+                        provider === 'openrouter' ? "Paste key (e.g., sk-or-v1-...)" :
+                          provider === 'ollama' ? "No key needed (Localhost)" :
+                            "Paste key (e.g., sk-...)"
                   }
                   value={provider === 'ollama' ? "" : tempKeyInput}
                   onChange={(e) => setTempKeyInput(e.target.value)}

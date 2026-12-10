@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node tests/helpers.test.mjs"
+    "test": "node --test tests/helpers.test.mjs tests/council.test.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.15",
