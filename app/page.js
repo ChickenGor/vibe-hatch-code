@@ -515,6 +515,12 @@ export default function VibeHatchWizard() {
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
   const [activeAgentId, setActiveAgentId] = useState('atlas');
   const [decisions, setDecisions] = useState([]);
+  const [roleAssignments, setRoleAssignments] = useState({
+    atlas: { provider: 'google', modelId: 'gemini-3.6-flash' },
+    mira: { provider: 'google', modelId: 'gemini-3.6-flash' },
+    kai: { provider: 'google', modelId: 'gemini-3.6-flash' },
+    noor: { provider: 'google', modelId: 'gemini-3.6-flash' },
+  });
 
   // Conversational chatbot states
   const [conversation, setConversation] = useState([
@@ -522,6 +528,7 @@ export default function VibeHatchWizard() {
   ]);
   const [chatInput, setChatInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isCouncilLoading, setIsCouncilLoading] = useState(false);
   
   // Prompt compilation states
   const [isCompiling, setIsCompiling] = useState(false);
@@ -625,6 +632,16 @@ export default function VibeHatchWizard() {
   }, []);
 
   useEffect(() => {
+    const savedAssignments = localStorage.getItem('vibe_hatch_role_assignments');
+    if (!savedAssignments) return;
+    try {
+      setRoleAssignments((current) => ({ ...current, ...JSON.parse(savedAssignments) }));
+    } catch {
+      localStorage.removeItem('vibe_hatch_role_assignments');
+    }
+  }, []);
+
+  useEffect(() => {
     const savedDecisions = localStorage.getItem('vibe_hatch_studio_decisions');
     if (!savedDecisions) return;
     try {
@@ -635,6 +652,11 @@ export default function VibeHatchWizard() {
   }, []);
 
   const activeAgent = STUDIO_AGENTS.find((agent) => agent.id === activeAgentId) || STUDIO_AGENTS[0];
+  const getRoleModelLabel = (agentId) => {
+    const assignment = roleAssignments[agentId];
+    const model = PROVIDER_MODELS[assignment?.provider]?.find((item) => item.id === assignment?.modelId);
+    return model?.name || assignment?.modelId || 'Not assigned';
+  };
   const studioNudge = [systemNudge, agentInstruction(activeAgent)].filter(Boolean).join('\n\n');
 
   const recordDecision = () => {
@@ -927,6 +949,46 @@ export default function VibeHatchWizard() {
       setErrorMessage(err.message);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleCouncilRound = async () => {
+    const question = chatInput.trim();
+    if (!question || isCouncilLoading) return;
+    const participants = STUDIO_AGENTS.map((agent) => {
+      const assignment = roleAssignments[agent.id];
+      return { roleId: agent.id, provider: assignment.provider, modelId: assignment.modelId, apiKey: customKeys[assignment.provider] || null };
+    }).filter((participant) => participant.provider === 'ollama' || participant.apiKey);
+
+    if (!participants.length) {
+      setErrorMessage('Connect at least one assigned provider before starting a council round.');
+      setIsModalOpen(true);
+      return;
+    }
+
+    setErrorMessage('');
+    setIsCouncilLoading(true);
+    setChatInput('');
+    const founderMessage = { role: 'user', content: question };
+    setConversation((current) => [...current, founderMessage]);
+    try {
+      const response = await fetch('/api/council', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, participants, context: conversation }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Council round failed.');
+      const councilMessages = data.replies.map((reply) => ({ role: 'assistant', content: `${reply.name} · ${reply.provider}\n${reply.content}` }));
+      councilMessages.push({ role: 'assistant', content: `Atlas · Council summary\n${data.summary}` });
+      setConversation((current) => [...current, ...councilMessages]);
+      setActiveAgentId('atlas');
+      setIsPreviewOpen(true);
+    } catch (error) {
+      setErrorMessage(error.message);
+      setConversation((current) => current.filter((message) => message !== founderMessage));
+    } finally {
+      setIsCouncilLoading(false);
     }
   };
 
@@ -1223,7 +1285,7 @@ export default function VibeHatchWizard() {
                     }`}>{agent.name.slice(0, 1)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[11px] font-semibold text-[var(--text-main)]">{agent.name}</span>
-                      <span className="block truncate text-[9px] text-[var(--text-dim)]">{agent.role}</span>
+                      <span className="block truncate text-[9px] text-[var(--text-dim)]">{agent.role} · {getRoleModelLabel(agent.id)}</span>
                     </span>
                     {isActive && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(175,234,147,0.9)]" />}
                   </button>
@@ -1503,6 +1565,13 @@ export default function VibeHatchWizard() {
                 <p className="mt-2 max-w-xl text-xs leading-relaxed text-[var(--text-muted)]">
                   Bring a product idea, a technical trade-off, or a problem. Your AI team will turn it into a clear next move.
                 </p>
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border px-3 py-2 text-[10px]" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--input-bg)' }}>
+                <span className="text-[var(--text-muted)]">Council round uses every connected role. Each model responds independently, then Atlas summarizes.</span>
+                <button type="button" onClick={handleCouncilRound} disabled={!chatInput.trim() || isCouncilLoading} className="ml-3 shrink-0 rounded-lg bg-emerald-500 px-2.5 py-1.5 font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer">
+                  {isCouncilLoading ? 'Consulting…' : 'Ask council'}
+                </button>
               </div>
 
               {/* Centered chat bar */}
@@ -2282,17 +2351,17 @@ export default function VibeHatchWizard() {
               <div className="flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-amber-500"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 <h3 className="text-base font-bold tracking-tight" style={{ color: 'var(--text-main)' }}>
-                  AI Engine Settings
+                  Connect your AI
                 </h3>
               </div>
               <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded font-semibold border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-main)' }}>
-                {customKeys[provider] ? `${provider.toUpperCase()} Private Mode` : 'Shared Free Tier'}
+                {customKeys[provider] ? `${provider.toUpperCase()} connected` : 'BYOK'}
               </span>
             </div>
 
             <div className="space-y-3 text-xs leading-relaxed font-light mb-4" style={{ color: 'var(--text-muted)' }}>
               <p>
-                Choose your provider and set your private key for unlimited fast generation.
+                Connect provider keys once, then assign any connected model to your AI team. Keys are used only for requests you initiate.
               </p>
             </div>
 
@@ -2332,6 +2401,41 @@ export default function VibeHatchWizard() {
               ))}
             </div>
 
+            <div className="mb-4 rounded-xl border p-3 space-y-2.5" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-emerald-400">Team assignments</span>
+                <span className="text-[9px] text-[var(--text-dim)]">Reuse a model across roles</span>
+              </div>
+              {STUDIO_AGENTS.map((agent) => {
+                const assignment = roleAssignments[agent.id];
+                const assignedModels = PROVIDER_MODELS[assignment.provider] || [];
+                const isConnected = assignment.provider === 'ollama' || Boolean(customKeys[assignment.provider]);
+                return (
+                  <div key={agent.id} className="grid grid-cols-[1fr_92px_118px] gap-1.5 items-center text-[10px]">
+                    <span className="truncate font-semibold text-[var(--text-main)]">{agent.name}<span className="ml-1 font-normal text-[var(--text-dim)]">{isConnected ? '' : '• needs key'}</span></span>
+                    <select value={assignment.provider} onChange={(e) => {
+                      const nextProvider = e.target.value;
+                      const nextModel = PROVIDER_MODELS[nextProvider]?.[0]?.id || '';
+                      setRoleAssignments((current) => {
+                        const updated = { ...current, [agent.id]: { provider: nextProvider, modelId: nextModel } };
+                        localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
+                        return updated;
+                      });
+                    }} className="rounded-md border px-1.5 py-1 bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--text-main)] cursor-pointer">
+                      {Object.keys(PROVIDER_MODELS).map((providerId) => <option key={providerId} value={providerId}>{providerId}</option>)}
+                    </select>
+                    <select value={assignment.modelId} onChange={(e) => setRoleAssignments((current) => {
+                      const updated = { ...current, [agent.id]: { ...current[agent.id], modelId: e.target.value } };
+                      localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
+                      return updated;
+                    })} className="rounded-md border px-1.5 py-1 bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--text-main)] cursor-pointer truncate">
+                      {assignedModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+
 
             <form onSubmit={handleSaveKey} className="space-y-4">
               <div>
@@ -2368,7 +2472,7 @@ export default function VibeHatchWizard() {
 
                     <div className="space-y-1.5 mt-4 text-left border-t pt-3" style={{ borderColor: 'var(--glass-border)' }}>
                       <label className="block text-[11px] font-mono uppercase tracking-wider font-semibold">
-                        Daily Safety Request Limit:
+                        Daily request reminder:
                       </label>
                       <div className="flex items-center gap-2">
                         <input
@@ -2391,7 +2495,7 @@ export default function VibeHatchWizard() {
 
                     <div className="space-y-1.5 mt-4 text-left border-t pt-3" style={{ borderColor: 'var(--glass-border)' }}>
                       <label className="block text-[11px] font-mono uppercase tracking-wider font-semibold">
-                        Daily Safety Token Limit:
+                        Daily token reminder:
                       </label>
                       <div className="flex items-center gap-2">
                         <input
