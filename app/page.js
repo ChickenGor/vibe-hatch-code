@@ -546,6 +546,7 @@ export default function VibeHatchWizard() {
   const [isLimitModalOpen, setIsLimitModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [copied, setCopied] = useState(false);
+  const [handoffCopied, setHandoffCopied] = useState(false);
   const [outputFormat, setOutputFormat] = useState('standard');
   const [promptMode, setPromptMode] = useState('new_project');
   const [promptDetail, setPromptDetail] = useState('balanced');
@@ -925,7 +926,7 @@ export default function VibeHatchWizard() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to get chat response.');
 
-      setConversation(prev => [...prev, { role: 'assistant', content: data.result }]);
+      setConversation(prev => [...prev, { role: 'assistant', agentId: activeAgent.id, provider, modelId, content: data.result }]);
       
       if (data.usage) {
         const totalUsed = data.usage.totalTokens || 0;
@@ -979,8 +980,8 @@ export default function VibeHatchWizard() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Council round failed.');
-      const councilMessages = data.replies.map((reply) => ({ role: 'assistant', content: `${reply.name} · ${reply.provider}\n${reply.content}` }));
-      councilMessages.push({ role: 'assistant', content: `Atlas · Council summary\n${data.summary}` });
+      const councilMessages = data.replies.map((reply) => ({ role: 'assistant', agentId: reply.roleId, provider: reply.provider, modelId: reply.modelId, content: reply.content }));
+      councilMessages.push({ role: 'assistant', agentId: 'atlas', provider: roleAssignments.atlas?.provider, modelId: roleAssignments.atlas?.modelId, isSummary: true, content: data.summary });
       setConversation((current) => [...current, ...councilMessages]);
       setActiveAgentId('atlas');
       setIsPreviewOpen(true);
@@ -1193,6 +1194,31 @@ export default function VibeHatchWizard() {
     const link = document.createElement('a');
     link.href = url;
     link.download = `vibe-hatch-${outputFormat === 'cursorrules' ? 'rules' : 'prompt'}.md`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const buildOpenCodeHandoff = () => {
+    const latestDecision = decisions[0]?.title || 'Clarify the first project decision from the team discussion.';
+    const recentDiscussion = conversation.slice(-6).map((message) => {
+      const speaker = message.role === 'user' ? 'Founder' : (STUDIO_AGENTS.find((agent) => agent.id === message.agentId)?.name || 'Team');
+      return `- ${speaker}: ${message.content}`;
+    }).join('\n');
+    return `# OpenCode implementation handoff\n\n## Project\n${activeFolder}\n\n## Current decision\n${latestDecision}\n\n## Relevant discussion\n${recentDiscussion || '- No discussion recorded yet.'}\n\n## Your task\n1. Inspect the repository before making changes.\n2. Identify the smallest clean implementation that advances the current decision.\n3. Preserve existing patterns and avoid unrelated refactors.\n4. Implement the change with appropriate validation and error handling.\n5. Run the relevant checks and report their actual results.\n\n## Acceptance criteria\n- The implementation directly addresses the current decision.\n- Existing behavior remains intact unless deliberately changed.\n- Verification commands and any manual checks are reported.\n\n## Response format\nImplemented:\n- ...\n\nFiles changed:\n- ...\n\nVerification:\n- ...\n\nOpen questions:\n- ...\n`;
+  };
+
+  const copyOpenCodeHandoff = async () => {
+    await navigator.clipboard.writeText(buildOpenCodeHandoff());
+    setHandoffCopied(true);
+    setTimeout(() => setHandoffCopied(false), 2000);
+  };
+
+  const downloadOpenCodeHandoff = () => {
+    const blob = new Blob([buildOpenCodeHandoff()], { type: 'text/markdown;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${activeFolder.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-opencode-task.md`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -1725,20 +1751,20 @@ export default function VibeHatchWizard() {
 
               {/* Messages container */}
               <div className="flex-1 overflow-y-auto pr-1 space-y-4 mb-4 scroll-smooth no-scrollbar">
-                {conversation.map((msg, idx) => (
+                {conversation.map((msg, idx) => {
+                  const messageAgent = STUDIO_AGENTS.find((agent) => agent.id === msg.agentId);
+                  return (
                   <div
                     key={idx}
                     className={`flex gap-2.5 max-w-[85%] animate-fade-in ${
                       msg.role === 'user' ? 'ml-auto flex-row-reverse' : ''
                     }`}
                   >
-                    <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
-                      theme === 'dark' 
-                        ? 'bg-white/5 border-white/10 text-zinc-300' 
-                        : 'bg-slate-200 border-slate-300 text-slate-800'
-                    }`}>
+                    <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${messageAgent ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : theme === 'dark' ? 'bg-white/5 border-white/10 text-zinc-300' : 'bg-slate-200 border-slate-300 text-slate-800'}`}>
                       {msg.role === 'user' ? (
                         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                      ) : messageAgent ? (
+                        <span className="text-[10px] font-black">{messageAgent.name.slice(0, 1)}</span>
                       ) : (
                         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
                       )}
@@ -1754,10 +1780,12 @@ export default function VibeHatchWizard() {
                               : 'bg-slate-100/90 text-slate-900 border-slate-300')
                       }`}
                     >
+                      {messageAgent && <div className="mb-1 flex items-center gap-1.5 text-[9px] font-bold text-emerald-400"><span>{messageAgent.name}{msg.isSummary ? ' · Council summary' : ''}</span><span className="font-mono font-normal text-[var(--text-dim)]">{msg.provider} · {msg.modelId}</span></div>}
                       {msg.content.replace('[READY_TO_HATCH]', '')}
                     </div>
                   </div>
-                ))}
+                );
+                })}
                 {isLoading && (
                   <div className="flex gap-2.5 max-w-[80%] animate-pulse">
                     <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
@@ -1787,6 +1815,14 @@ export default function VibeHatchWizard() {
                     <span>Last Response: <strong className="font-semibold text-emerald-550">{lastResponseTokens.toLocaleString()} tokens</strong></span>
                   </div>
                 )}
+                <div className="flex flex-wrap gap-1.5 px-1">
+                  {STUDIO_AGENTS.map((agent) => (
+                    <button key={agent.id} type="button" onClick={() => setActiveAgentId(agent.id)} className={`rounded-full border px-2 py-1 text-[9px] transition cursor-pointer ${activeAgentId === agent.id ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-[var(--input-border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>
+                      @{agent.name}
+                    </button>
+                  ))}
+                  <button type="button" onClick={handleCouncilRound} disabled={!chatInput.trim() || isCouncilLoading} className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-1 text-[9px] text-violet-300 disabled:opacity-40 cursor-pointer">{isCouncilLoading ? 'Consulting…' : 'Ask council'}</button>
+                </div>
                 <div 
                   className="w-full border rounded-2xl p-2.5 shadow-sm transition-all text-left flex gap-2 items-center focus-within:ring-2 focus-within:ring-emerald-500/10 focus-within:border-emerald-500/40 focus-within:shadow-[0_0_12px_rgba(175,234,147,0.06)]"
                   style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}
@@ -1962,6 +1998,14 @@ export default function VibeHatchWizard() {
                     <div className="text-[8px] text-[var(--text-dim)] pl-2.5 mt-0.5">{sec.desc}</div>
                   </div>
                 ))}
+                <div className="pt-2 space-y-1.5">
+                  <button onClick={copyOpenCodeHandoff} className="w-full rounded-lg bg-emerald-500 px-3 py-2 text-[10px] font-bold text-slate-950 hover:brightness-105 transition cursor-pointer">
+                    {handoffCopied ? 'Copied for OpenCode ✓' : 'Copy task for OpenCode'}
+                  </button>
+                  <button onClick={downloadOpenCodeHandoff} className="w-full rounded-lg border px-3 py-2 text-[10px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] transition cursor-pointer" style={{ borderColor: 'var(--input-border)' }}>
+                    Download task (.md)
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
