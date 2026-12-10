@@ -547,6 +547,9 @@ export default function VibeHatchWizard() {
   const [provider, setProvider] = useState('google');
   const [modelId, setModelId] = useState('gemini-3.6-flash');
   const [customKeys, setCustomKeys] = useState({});
+  const [liveModels, setLiveModels] = useState({});
+  const [isFetchingModels, setIsFetchingModels] = useState(false);
+  const [modelsStatus, setModelsStatus] = useState('');
   const [tempKeyInput, setTempKeyInput] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [sessionsLeft, setSessionsLeft] = useState(1);
@@ -660,9 +663,11 @@ export default function VibeHatchWizard() {
   }, []);
 
   const activeAgent = STUDIO_AGENTS.find((agent) => agent.id === activeAgentId) || STUDIO_AGENTS[0];
+  // Live-fetched provider models when available; built-in presets are only a fallback.
+  const effectiveModels = (providerId) => (liveModels[providerId]?.length ? liveModels[providerId] : (PROVIDER_MODELS[providerId] || []));
   const getRoleModelLabel = (agentId) => {
     const assignment = roleAssignments[agentId];
-    const model = PROVIDER_MODELS[assignment?.provider]?.find((item) => item.id === assignment?.modelId);
+    const model = effectiveModels(assignment?.provider).find((item) => item.id === assignment?.modelId);
     return model?.name || assignment?.modelId || 'Not assigned';
   };
   const studioNudge = [systemNudge, agentInstruction(activeAgent)].filter(Boolean).join('\n\n');
@@ -720,7 +725,16 @@ export default function VibeHatchWizard() {
     }
 
     setCustomKeys(loadedKeys);
-    
+
+    const cachedModels = {};
+    providersList.forEach(p => {
+      try {
+        const cached = JSON.parse(localStorage.getItem(`vibe_hatch_models_${p}`) || 'null');
+        if (cached?.models?.length) cachedModels[p] = cached.models;
+      } catch {}
+    });
+    if (Object.keys(cachedModels).length) setLiveModels(cachedModels);
+
     const savedProvider = localStorage.getItem('vibe_hatch_provider') || 'google';
     setProvider(savedProvider);
     
@@ -864,6 +878,37 @@ export default function VibeHatchWizard() {
     localStorage.setItem('vibe_hatch_theme', nextTheme);
   };
 
+  const fetchLiveModels = async (targetProvider, explicitKey) => {
+    const apiKey = explicitKey ?? (targetProvider === provider
+      ? (tempKeyInput.trim() || customKeys[targetProvider] || null)
+      : (customKeys[targetProvider] || null));
+    setIsFetchingModels(true);
+    setModelsStatus(`Loading live ${targetProvider} models…`);
+    try {
+      const res = await fetch('/api/models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: targetProvider, apiKey }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load models.');
+      setLiveModels((current) => {
+        const updated = { ...current, [targetProvider]: data.models };
+        try {
+          localStorage.setItem(`vibe_hatch_models_${targetProvider}`, JSON.stringify({ fetchedAt: Date.now(), models: data.models }));
+        } catch {}
+        return updated;
+      });
+      setModelsStatus(`Loaded ${data.models.length} live ${targetProvider} models.`);
+      return data.models;
+    } catch (err) {
+      setModelsStatus(err.message);
+      return null;
+    } finally {
+      setIsFetchingModels(false);
+    }
+  };
+
   const handleSaveKey = (e) => {
     e.preventDefault();
     const trimmedInput = tempKeyInput.trim();
@@ -881,6 +926,7 @@ export default function VibeHatchWizard() {
     localStorage.setItem('vibe_hatch_model_id', modelId);
 
     setCustomKeys(updatedKeys);
+    if (trimmedInput) fetchLiveModels(provider, trimmedInput);
     setIsModalOpen(false);
   };
 
@@ -1167,11 +1213,11 @@ export default function VibeHatchWizard() {
   };
 
   const getActiveModelLabel = () => {
-    const list = PROVIDER_MODELS[provider] || [];
+    const list = effectiveModels(provider);
     const match = list.find(m => m.id === modelId);
     if (match) return match.name;
     for (const key in PROVIDER_MODELS) {
-      const found = PROVIDER_MODELS[key].find(m => m.id === modelId);
+      const found = effectiveModels(key).find(m => m.id === modelId);
       if (found) return found.name;
     }
     return modelId;
@@ -1696,13 +1742,13 @@ export default function VibeHatchWizard() {
                           />
                           {/* Dropdown Options Container */}
                           <div 
-                            className="absolute bottom-full right-0 mb-2 w-48 rounded-xl border shadow-xl z-50 py-1.5 animate-slide-in text-[10px] text-left"
+                            className="absolute bottom-full right-0 mb-2 w-72 max-w-[90vw] max-h-80 overflow-y-auto rounded-xl border shadow-xl z-50 py-1.5 animate-slide-in text-left"
                             style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}
                           >
                             <div className="px-3 py-1 text-[8px] uppercase tracking-wider font-mono text-zinc-500 font-bold border-b mb-1" style={{ borderColor: 'var(--input-border)' }}>
                               Select Engine
                             </div>
-                            {(PROVIDER_MODELS[provider] || []).map((m) => (
+                            {effectiveModels(provider).map((m) => (
                               <button
                                 key={m.id}
                                 type="button"
@@ -1890,13 +1936,13 @@ export default function VibeHatchWizard() {
                           />
                           {/* Dropdown Options Container */}
                           <div 
-                            className="absolute bottom-full right-0 mb-2 w-48 rounded-xl border shadow-xl z-50 py-1.5 animate-slide-in text-[10px] text-left"
+                            className="absolute bottom-full right-0 mb-2 w-72 max-w-[90vw] max-h-80 overflow-y-auto rounded-xl border shadow-xl z-50 py-1.5 animate-slide-in text-left"
                             style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}
                           >
                             <div className="px-3 py-1 text-[8px] uppercase tracking-wider font-mono text-zinc-500 font-bold border-b mb-1" style={{ borderColor: 'var(--input-border)' }}>
                               Select Engine
                             </div>
-                            {(PROVIDER_MODELS[provider] || []).map((m) => (
+                            {effectiveModels(provider).map((m) => (
                               <button
                                 key={m.id}
                                 type="button"
@@ -2418,21 +2464,21 @@ export default function VibeHatchWizard() {
       {/* Model settings configuration modal — full-screen scrollable sheet */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-md animate-fade-in">
-          <div className="flex min-h-full flex-col items-center justify-center p-3 sm:p-6">
-          <div className="liquid-glass-card relative w-full max-w-4xl shadow-2xl border border-white/[0.15] !p-6">
+          <div className="min-h-full w-full px-3 py-3 sm:px-6 sm:py-6">
+          <div className="liquid-glass-card relative mx-auto flex min-h-[calc(100dvh-1.5rem)] w-full max-w-6xl flex-col shadow-2xl sm:min-h-[calc(100dvh-3rem)] !p-6 sm:!p-10" style={{ borderRadius: 0, border: 'none' }}>
             <div className="flex items-center justify-between pb-3 border-b mb-4" style={{ borderColor: 'var(--input-border)' }}>
               <div className="flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-amber-500"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                <h3 className="text-base font-bold tracking-tight" style={{ color: 'var(--text-main)' }}>
+                <h3 className="text-xl font-bold tracking-tight" style={{ color: 'var(--text-main)' }}>
                   Connect your AI
                 </h3>
               </div>
-              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded font-semibold border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-main)' }}>
+              <span className="text-xs uppercase font-mono px-2.5 py-1 rounded font-semibold border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-main)' }}>
                 {customKeys[provider] ? `${provider.toUpperCase()} connected` : 'BYOK'}
               </span>
             </div>
 
-            <div className="space-y-3 text-xs leading-relaxed font-light mb-4" style={{ color: 'var(--text-muted)' }}>
+            <div className="space-y-3 text-sm leading-relaxed font-light mb-5" style={{ color: 'var(--text-muted)' }}>
               <p>
                 Connect provider keys once, then assign any connected model to your AI team. Keys are used only for requests you initiate.
               </p>
@@ -2459,12 +2505,13 @@ export default function VibeHatchWizard() {
                   onClick={() => {
                     setProvider(prov.id);
                     setTempKeyInput(customKeys[prov.id] || '');
-                    const models = PROVIDER_MODELS[prov.id] || [];
+                    const models = effectiveModels(prov.id);
                     if (models.length > 0) {
                       setModelId(models[0].id);
                     }
+                    if (customKeys[prov.id]) fetchLiveModels(prov.id);
                   }}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-medium transition cursor-pointer flex items-center justify-center gap-1 ${
+                  className={`py-2.5 px-2 rounded-lg text-sm font-medium transition cursor-pointer flex items-center justify-center gap-1 ${
                     provider === prov.id 
                       ? 'bg-emerald-500 text-white shadow-sm font-bold scale-[1.01]' 
                       : 'text-zinc-400 hover:text-white'
@@ -2477,43 +2524,65 @@ export default function VibeHatchWizard() {
 
             <div className="mb-4 rounded-xl border p-3 space-y-2.5" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-emerald-400">Team assignments</span>
-                <span className="text-[9px] text-[var(--text-dim)]">Reuse a model across roles</span>
+                <span className="font-mono text-xs uppercase tracking-wider font-bold text-emerald-400">Team assignments</span>
+                <span className="text-xs text-[var(--text-dim)]">Reuse a model across roles — type any model ID</span>
               </div>
               {STUDIO_AGENTS.map((agent) => {
                 const assignment = roleAssignments[agent.id];
-                const assignedModels = PROVIDER_MODELS[assignment.provider] || [];
+                const assignedModels = effectiveModels(assignment.provider);
                 const isConnected = assignment.provider === 'ollama' || Boolean(customKeys[assignment.provider]);
                 return (
-                  <div key={agent.id} className="grid grid-cols-[1fr_120px_180px] md:grid-cols-[1fr_160px_240px] gap-1.5 items-center text-[10px]">
+                  <div key={agent.id} className="grid grid-cols-[1fr_130px_200px] md:grid-cols-[1fr_180px_300px] gap-2 items-center text-sm">
                     <span className="truncate font-semibold text-[var(--text-main)]">{agent.name}<span className="ml-1 font-normal text-[var(--text-dim)]">{isConnected ? '' : '• needs key'}</span></span>
                     <select value={assignment.provider} onChange={(e) => {
                       const nextProvider = e.target.value;
-                      const nextModel = PROVIDER_MODELS[nextProvider]?.[0]?.id || '';
+                      const nextModel = effectiveModels(nextProvider)?.[0]?.id || '';
                       setRoleAssignments((current) => {
                         const updated = { ...current, [agent.id]: { provider: nextProvider, modelId: nextModel } };
                         localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
                         return updated;
                       });
-                    }} className="rounded-md border px-1.5 py-1 bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--text-main)] cursor-pointer">
+                      if (customKeys[nextProvider]) fetchLiveModels(nextProvider);
+                    }} className="rounded-md border px-2 py-2 bg-[var(--input-bg)] border-[var(--input-border)] text-sm text-[var(--text-main)] cursor-pointer">
                       {Object.keys(PROVIDER_MODELS).map((providerId) => <option key={providerId} value={providerId}>{providerId}</option>)}
                     </select>
-                    <select value={assignment.modelId} onChange={(e) => setRoleAssignments((current) => {
-                      const updated = { ...current, [agent.id]: { ...current[agent.id], modelId: e.target.value } };
-                      localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
-                      return updated;
-                    })} className="rounded-md border px-1.5 py-1 bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--text-main)] cursor-pointer truncate">
-                      {assignedModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
-                    </select>
+                    <span className="relative block">
+                      <input
+                        list={`models-for-${agent.id}`}
+                        value={assignment.modelId}
+                        onChange={(e) => setRoleAssignments((current) => {
+                          const updated = { ...current, [agent.id]: { ...current[agent.id], modelId: e.target.value } };
+                          localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
+                          return updated;
+                        })}
+                        placeholder="Type or pick a model ID"
+                        aria-label={`${agent.name} model ID`}
+                        className="w-full rounded-md border px-2 py-2 bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--text-main)] font-mono text-sm"
+                      />
+                      <datalist id={`models-for-${agent.id}`}>
+                        {assignedModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+                      </datalist>
+                    </span>
                   </div>
                 );
               })}
             </div>
 
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm text-[var(--text-muted)]">{modelsStatus || 'Model lists load live from your provider — built-in lists are only a fallback, and any model ID can be typed.'}</span>
+              <button
+                type="button"
+                onClick={() => fetchLiveModels(provider)}
+                disabled={isFetchingModels}
+                className="shrink-0 cursor-pointer rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-400 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isFetchingModels ? 'Loading models…' : `Load live ${provider} models`}
+              </button>
+            </div>
 
             <form onSubmit={handleSaveKey} className="space-y-4">
               <div>
-                <label className="block text-[11px] font-mono uppercase tracking-wider mb-1.5 font-semibold">
+                <label className="block text-sm font-mono uppercase tracking-wider mb-1.5 font-semibold">
                   Paste API Key:
                 </label>
                 <input
@@ -2528,12 +2597,12 @@ export default function VibeHatchWizard() {
                   }
                   value={provider === 'ollama' ? "" : tempKeyInput}
                   onChange={(e) => setTempKeyInput(e.target.value)}
-                  className="liquid-input font-mono text-xs"
+                  className="liquid-input font-mono text-sm"
                 />
                 
                 {provider !== 'ollama' && (
                   <>
-                    <div className="text-[10px] pt-1.5 pl-0.5">
+                    <div className="text-sm pt-2 pl-0.5">
                       <a 
                         href={getApiKeyLink()} 
                         target="_blank" 
@@ -2546,7 +2615,7 @@ export default function VibeHatchWizard() {
                     </div>
 
                     <div className="space-y-1.5 mt-4 text-left border-t pt-3" style={{ borderColor: 'var(--glass-border)' }}>
-                      <label className="block text-[11px] font-mono uppercase tracking-wider font-semibold">
+                      <label className="block text-sm font-mono uppercase tracking-wider font-semibold">
                         Daily request reminder:
                       </label>
                       <div className="flex items-center gap-2">
@@ -2560,16 +2629,16 @@ export default function VibeHatchWizard() {
                             setByokSafetyBudget(val);
                             localStorage.setItem('vibe_hatch_byok_budget', val.toString());
                           }}
-                          className="liquid-input font-mono text-xs w-20 !p-1.5"
+                          className="liquid-input font-mono text-sm w-28 !p-2"
                         />
-                        <span className="text-[10px] text-zinc-500">
+                        <span className="text-sm text-zinc-500">
                           requests. Warns you as usage approaches this limit.
                         </span>
                       </div>
                     </div>
 
                     <div className="space-y-1.5 mt-4 text-left border-t pt-3" style={{ borderColor: 'var(--glass-border)' }}>
-                      <label className="block text-[11px] font-mono uppercase tracking-wider font-semibold">
+                      <label className="block text-sm font-mono uppercase tracking-wider font-semibold">
                         Daily token reminder:
                       </label>
                       <div className="flex items-center gap-2">
@@ -2584,9 +2653,9 @@ export default function VibeHatchWizard() {
                             setByokTokenBudget(val);
                             localStorage.setItem('vibe_hatch_byok_token_budget', val.toString());
                           }}
-                          className="liquid-input font-mono text-xs w-28 !p-1.5"
+                          className="liquid-input font-mono text-sm w-36 !p-2"
                         />
-                        <span className="text-[10px] text-zinc-500">
+                        <span className="text-sm text-zinc-500">
                           tokens. Warns you as token consumption approaches this limit.
                         </span>
                       </div>
@@ -2595,16 +2664,16 @@ export default function VibeHatchWizard() {
                 )}
               </div>
 
-              <div className="sticky bottom-0 z-10 -mb-6 flex items-center justify-end gap-3 border-t pb-6 pt-3 backdrop-blur-md" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--glass-bg)' }}>
+              <div className="sticky bottom-0 z-10 -mb-6 -mx-6 flex items-center justify-end gap-3 border-t px-6 pb-6 pt-3 backdrop-blur-md sm:-mb-10 sm:-mx-10 sm:px-10 sm:pb-10" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--glass-bg)' }}>
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium rounded-lg transition cursor-pointer"
+                  className="px-5 py-2.5 text-sm font-medium rounded-lg transition cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   Cancel
                 </button>
-                <button type="submit" className="liquid-btn-primary text-xs !py-2 !px-5 shadow-md cursor-pointer flex items-center gap-1.5 justify-center">
+                <button type="submit" className="liquid-btn-primary text-sm !py-2.5 !px-6 shadow-md cursor-pointer flex items-center gap-1.5 justify-center">
                   Activate Settings
                   <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 </button>

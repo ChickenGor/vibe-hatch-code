@@ -25,9 +25,13 @@ Vibe Hatch is evolving from a prompt generator into a BYOK AI product-team works
 - Council rounds tolerate per-role failures: successful replies and the summary are returned with a `failures` list; the response identifies the actual summarizer (role/provider/model) so summary badges are correct even when Atlas is not connected. If the summary itself fails, replies are still returned with `summary: null`.
 - Council request validation lives in `lib/council-validation.js` (provider allowlist, duplicate-role and missing-key rejection) with unit tests in `tests/council.test.mjs`.
 - App-level error messages are rendered in a dismissible banner in the center workspace; a failed council round restores the founder question to the input instead of discarding it.
+- Model lists are no longer hardcoded only: `/api/models` (`lib/provider-models.js`) fetches each provider's live model catalogue server-side using the user's BYOK key (never stored/logged), the browser caches the result in local storage, and built-in presets in `PROVIDER_MODELS` remain only as a fallback. Role model fields accept any typed model ID (datalist suggestions from the live list), so newly released models work without a code change. Perplexity has no models endpoint and keeps the built-in list.
+- The "Connect your AI" settings modal is a full-screen, scrollable sheet with larger text and a sticky Cancel/Activate bar; the Prompt Parameters and limit modals use the same scrollable overlay.
 
 ## Recent commits
 
+- `f5ec8dc feat: add OpenRouter provider and harden council rounds`
+- `edf6b70 fix: make settings modal full-screen and scrollable`
 - `f1f5f50 feat: add multi-model council rounds`
 - `b75fde8 feat: make project board contextual`
 - `f3c39dd feat: redesign AI Studio home`
@@ -35,7 +39,7 @@ Vibe Hatch is evolving from a prompt generator into a BYOK AI product-team works
 
 ## Current uncommitted work
 
-None recorded at handoff time. The team-room UI/handoff changes and this folder were committed as `feat: add team room handoff workflow`. A later session added OpenRouter support and council hardening (see Implemented features) and verified a live local-Ollama council round (Mira-only): independent reply and summary badges were correct after the summarizer-identity fix.
+None recorded at handoff time. The team-room UI/handoff changes and this folder were committed as `feat: add team room handoff workflow`. A later session added OpenRouter support and council hardening (committed as `f5ec8dc`, later `edf6b70` for the scrollable modal) and verified a live local-Ollama council round (Mira-only): independent reply and summary badges were correct after the summarizer-identity fix. The live-models/full-screen settings work is committed separately; its endpoint was verified against OpenRouter's public catalogue and local Ollama.
 
 ## Important product rules
 
@@ -48,7 +52,7 @@ None recorded at handoff time. The team-room UI/handoff changes and this folder 
 
 ## Known gaps
 
-- Council validation has unit tests and a provider allowlist; provider/model allowlists are still preset-based, and a live paid council round with a real user key has not been verified in-session.
+- Council validation has unit tests and a provider allowlist; model IDs are free-form (live-fetched lists are suggestions/fallback presets), and a live paid council round with a real user key has not been verified in-session.
 - Current conversation/project state is mostly browser memory/local storage, not server persistence.
-- The settings modal needs further visual refinement; the OpenRouter preset list is curated (no free-form model ID entry yet), and OpenRouter model IDs should be re-checked against the live catalogue before relying on them.
+- Live model fetching depends on each provider's models endpoint; providers without one (Perplexity) or with a bad/missing key fall back to the built-in preset list, which should be refreshed occasionally.
 - OpenCode handoff is export-only; it does not yet inspect a local repository or ingest OpenCode diffs/test output.
