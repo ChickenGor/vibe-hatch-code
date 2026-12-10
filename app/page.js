@@ -1411,8 +1411,17 @@ export default function VibeHatchWizard() {
             </div>
           )}
 
+          <div className="max-w-3xl w-full flex items-center justify-between px-1 text-[10px]">
+            <div className="flex items-center gap-2 text-[var(--text-muted)]">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_9px_rgba(175,234,147,0.8)]" />
+              <span className="font-mono uppercase tracking-wider">{activeFolder}</span>
+              <span className="text-[var(--text-dim)]">/ Team room</span>
+            </div>
+            <button onClick={() => setIsStackDrawerOpen(true)} className="text-[var(--text-muted)] hover:text-emerald-400 transition cursor-pointer">Room settings</button>
+          </div>
+
           {/* Dynamic Intent Selector Tabs */}
-          <div className="flex items-center gap-1 p-1 rounded-xl border text-[10px] shadow-sm max-w-md w-full justify-between h-9" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
+          <div className="hidden flex items-center gap-1 p-1 rounded-xl border text-[10px] shadow-sm max-w-md w-full justify-between h-9" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
             {[
               { id: 'new_app', name: 'Build App', icon: 'saas', desc: 'Create app specifications from scratch' },
               { id: 'add_feature', name: 'Add Feature', icon: 'plus', desc: 'Iterate or insert new code patterns' },
@@ -1436,7 +1445,7 @@ export default function VibeHatchWizard() {
           </div>
 
           {/* Advanced Settings trigger row */}
-          <div className="max-w-md w-full flex items-center justify-between text-[10px] px-1.5 shrink-0 select-none">
+          <div className="hidden max-w-md w-full items-center justify-between text-[10px] px-1.5 shrink-0 select-none">
             <button 
               onClick={() => setIsStackDrawerOpen(true)}
               className="flex items-center gap-1.5 hover:text-emerald-400 text-zinc-400 font-semibold cursor-pointer select-none py-1.5"
@@ -1476,17 +1485,18 @@ export default function VibeHatchWizard() {
         {/* Dynamic center workspace */}
         <div className="flex-1 overflow-hidden px-4 md:px-8 py-6 flex flex-col min-h-0">
           {isChatFresh ? (
-            <div className="max-w-2xl w-full mx-auto text-center space-y-6 mt-[10vh] mb-auto animate-fade-in">
-              <div className="space-y-1">
-                <h2 className="text-3xl font-bold tracking-tight text-[var(--text-main)]">
-                  {greeting}, Creator.
+            <div className="max-w-3xl w-full mx-auto text-left space-y-6 mt-[7vh] mb-auto animate-fade-in">
+              <div className="rounded-2xl border p-5 md:p-6" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
+                <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-emerald-400">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/15 font-sans font-black">{activeAgent.name.slice(0, 1)}</span>
+                  {activeAgent.name} is leading this session
+                </div>
+                <h2 className="mt-4 text-3xl md:text-4xl font-bold tracking-tight text-[var(--text-main)]">
+                  What should the team help decide?
                 </h2>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mt-1.5">
-                  {intentMode === 'new_app' ? 'What should we build today?' :
-                   intentMode === 'add_feature' ? 'What features or changes are we planning?' :
-                   intentMode === 'solve_problem' ? 'What bug or error trace should we solve?' :
-                   'What layouts or visual refinements are we refactoring?'}
-                </h3>
+                <p className="mt-2 max-w-xl text-xs leading-relaxed text-[var(--text-muted)]">
+                  Bring a product idea, a technical trade-off, or a problem. Your AI team will turn it into a clear next move.
+                </p>
               </div>
 
               {/* Centered chat bar */}
@@ -1502,7 +1512,7 @@ export default function VibeHatchWizard() {
               >
                 <textarea
                   className="w-full bg-transparent border-none outline-none text-xs text-[var(--text-main)] resize-none h-16 placeholder-zinc-400 pr-8"
-                  placeholder="Describe your app idea (e.g. A lo-fi desktop timer)..."
+                  placeholder="Start a discussion: “I want to build a local-first habit app for remote teams…”"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -1604,7 +1614,7 @@ export default function VibeHatchWizard() {
               </div>
 
               {/* Action Suggestion Pills */}
-              <div className="flex flex-wrap justify-center gap-2 pt-2">
+              <div className="flex flex-wrap gap-2 pt-1">
                 {(STARTER_BLUEPRINTS[intentMode] || []).map((bp) => (
                   <button
                     key={bp.label}
@@ -1709,7 +1719,7 @@ export default function VibeHatchWizard() {
                   <input
                     type="text"
                     className="w-full bg-transparent border-none outline-none text-xs text-[var(--text-main)] placeholder-zinc-400 px-1 py-1"
-                    placeholder="Ask standard follow-up questions..."
+                    placeholder={`Continue the discussion with ${activeAgent.name}...`}
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -1804,7 +1814,7 @@ export default function VibeHatchWizard() {
                     ) : (
                       <span className="flex items-center justify-center gap-1.5">
                         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.3 15.3a2.82 2.82 0 0 1 0 4c-1 1-2.5 1-3.5 0L2.3 3.8a2.82 2.82 0 0 1 0-4c1-1 2.5-1 3.5 0Z"/><path d="m5.6 7.2 1.4-1.4"/><path d="m7.2 10.4 1.4-1.4"/><path d="m10.4 12 1.4-1.4"/><path d="m12 15.2 1.4-1.4"/><path d="m15.2 16.8 1.4-1.4"/></svg>
-                        Hatch Developer Prompt
+                        Create build handoff
                       </span>
                     )}
                   </button>
@@ -1837,7 +1847,7 @@ export default function VibeHatchWizard() {
         <div className="p-4 flex flex-col h-full overflow-y-auto justify-start">
           {/* Header Close button & Title */}
           <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b shrink-0" style={{ borderColor: 'var(--glass-border)' }}>
-            <span className="text-xs font-bold text-[var(--text-main)] font-mono uppercase tracking-wider">Generated Spec</span>
+            <span className="text-xs font-bold text-[var(--text-main)] font-mono uppercase tracking-wider">Project board</span>
             <button
               onClick={() => setIsPreviewOpen(false)}
               className="p-1 rounded text-zinc-400 hover:text-white transition cursor-pointer hover:bg-[var(--choice-hover)] flex items-center justify-center"
@@ -1849,32 +1859,25 @@ export default function VibeHatchWizard() {
           
           {versions.length === 0 && !isCompiling ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto select-none">
-              <div 
-                className="w-12 h-12 rounded-2xl flex items-center justify-center shadow border relative"
-                style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
-                <span className="absolute -bottom-1 -right-1 flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-                </span>
+              <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow border relative" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
+                <span className="text-xl">✦</span>
+                <span className="absolute -bottom-1 -right-1 flex h-2.5 w-2.5"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span></span>
               </div>
               <div className="space-y-1.5 mt-4">
-                <h4 className="text-[12px] font-bold text-[var(--text-main)]">Your developer specification will appear here</h4>
+                <h4 className="text-[12px] font-bold text-[var(--text-main)]">Your project is in discovery</h4>
                 <p className="text-[10px] max-w-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  Complete the requirements with the assistant, then generate a structured implementation prompt.
+                  Start with a decision. The team will turn the conversation into milestones, tasks, and implementation artifacts.
                 </p>
               </div>
 
-              {/* Muted Skeleton Output Cards */}
+              {/* Project board starter cards */}
               <div className="w-full space-y-2 pt-6 text-left max-w-xs">
-                <div className="text-[8px] uppercase font-mono tracking-wider text-[var(--text-dim)] font-semibold mb-2">Expected Output Sections</div>
+                <div className="text-[8px] uppercase font-mono tracking-wider text-[var(--text-dim)] font-semibold mb-2">Team workspace</div>
                 {[
-                  { title: '1. Requirements & Spec Sheet', desc: 'Scope, user flows, and core specifications' },
-                  { title: '2. System Architecture', desc: 'Client components, database constraints, state' },
-                  { title: '3. Customized Tech Stack', desc: 'Vite/Next.js routes and frameworks config' },
-                  { title: '4. File Structure Blueprints', desc: 'Structured folder hierarchies and path tags' },
-                  { title: '5. Detailed Implementation Steps', desc: 'Code blocks and line-by-line tasks' }
+                  { title: 'Current milestone', desc: 'Discovery — define the first valuable outcome' },
+                  { title: 'Decisions', desc: decisions.length ? `${decisions.length} decision${decisions.length === 1 ? '' : 's'} recorded` : 'No decisions recorded yet' },
+                  { title: 'Next action', desc: `Ask ${activeAgent.name} to frame the first decision` },
+                  { title: 'Artifacts', desc: 'Plans and build handoffs appear after the team agrees' }
                 ].map((sec) => (
                   <div key={sec.title} className="p-2 border rounded-lg" style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--choice-bg)' }}>
                     <div className="text-[9px] font-bold text-[var(--text-muted)] flex items-center gap-1.5">
