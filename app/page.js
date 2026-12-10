@@ -2415,10 +2415,11 @@ export default function VibeHatchWizard() {
         </div>
       </section>
 
-      {/* Model settings configuration modal */}
+      {/* Model settings configuration modal — full-screen scrollable sheet */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="liquid-glass-card max-w-lg w-full relative shadow-2xl border border-white/[0.15] !p-6">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-md animate-fade-in">
+          <div className="flex min-h-full flex-col items-center justify-center p-3 sm:p-6">
+          <div className="liquid-glass-card relative w-full max-w-4xl shadow-2xl border border-white/[0.15] !p-6">
             <div className="flex items-center justify-between pb-3 border-b mb-4" style={{ borderColor: 'var(--input-border)' }}>
               <div className="flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-amber-500"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -2437,7 +2438,7 @@ export default function VibeHatchWizard() {
               </p>
             </div>
 
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 p-1.5 rounded-xl border mb-4" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 p-1.5 rounded-xl border mb-4" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
               {[
                 { id: 'google', name: 'Gemini' },
                 { id: 'anthropic', name: 'Claude' },
@@ -2484,7 +2485,7 @@ export default function VibeHatchWizard() {
                 const assignedModels = PROVIDER_MODELS[assignment.provider] || [];
                 const isConnected = assignment.provider === 'ollama' || Boolean(customKeys[assignment.provider]);
                 return (
-                  <div key={agent.id} className="grid grid-cols-[1fr_92px_118px] gap-1.5 items-center text-[10px]">
+                  <div key={agent.id} className="grid grid-cols-[1fr_120px_180px] md:grid-cols-[1fr_160px_240px] gap-1.5 items-center text-[10px]">
                     <span className="truncate font-semibold text-[var(--text-main)]">{agent.name}<span className="ml-1 font-normal text-[var(--text-dim)]">{isConnected ? '' : '• needs key'}</span></span>
                     <select value={assignment.provider} onChange={(e) => {
                       const nextProvider = e.target.value;
@@ -2594,7 +2595,7 @@ export default function VibeHatchWizard() {
                 )}
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
+              <div className="sticky bottom-0 z-10 -mb-6 flex items-center justify-end gap-3 border-t pb-6 pt-3 backdrop-blur-md" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--glass-bg)' }}>
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
@@ -2610,12 +2611,14 @@ export default function VibeHatchWizard() {
               </div>
             </form>
           </div>
+          </div>
         </div>
       )}
 
       {/* Prompt Parameters Configuration modal */}
       {isParamsOpen && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fade-in">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-md animate-fade-in">
+          <div className="flex min-h-full flex-col items-center justify-center p-3 sm:p-6">
           <div className="liquid-glass-card max-w-md w-full relative shadow-2xl border border-white/[0.15] !p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: 'var(--input-border)' }}>
               <div className="flex items-center gap-2">
@@ -2687,12 +2690,14 @@ export default function VibeHatchWizard() {
               </button>
             </div>
           </div>
+          </div>
         </div>
       )}
 
       {/* Limit exhaustion modal */}
       {isLimitModalOpen && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fade-in">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-md animate-fade-in">
+          <div className="flex min-h-full flex-col items-center justify-center p-3 sm:p-6">
           <div className="liquid-glass-card max-w-md w-full relative border border-white/[0.15] !p-6 text-center space-y-4">
             <div className="flex justify-center text-emerald-500">
               <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2C7 2 3 7 3 14c0 4.4 4 8 9 8s9-3.6 9-8c0-7-4-12-9-12z"/></svg>
@@ -2719,6 +2724,7 @@ export default function VibeHatchWizard() {
                 Close
               </button>
             </div>
+          </div>
           </div>
         </div>
       )}
