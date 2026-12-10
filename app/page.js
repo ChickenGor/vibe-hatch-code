@@ -606,7 +606,7 @@ export default function VibeHatchWizard() {
   const [lastResponseTokens, setLastResponseTokens] = useState(null);
 
   // UI state: Collapsible Prompt Preview Panel
-  const [isPreviewOpen, setIsPreviewOpen] = useState(true);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [activePreviewTab, setActivePreviewTab] = useState('spec');
   const [selectedFile, setSelectedFile] = useState(null);
   const [openFolders, setOpenFolders] = useState({});
@@ -651,6 +651,7 @@ export default function VibeHatchWizard() {
       localStorage.setItem('vibe_hatch_studio_decisions', JSON.stringify(updated));
       return updated;
     });
+    setIsPreviewOpen(true);
   };
 
   const toggleFolder = (folderPath) => {
@@ -1417,7 +1418,12 @@ export default function VibeHatchWizard() {
               <span className="font-mono uppercase tracking-wider">{activeFolder}</span>
               <span className="text-[var(--text-dim)]">/ Team room</span>
             </div>
-            <button onClick={() => setIsStackDrawerOpen(true)} className="text-[var(--text-muted)] hover:text-emerald-400 transition cursor-pointer">Room settings</button>
+            <div className="flex items-center gap-3">
+              <button onClick={() => setIsPreviewOpen((open) => !open)} className="rounded-full border px-2.5 py-1 font-mono text-[9px] text-[var(--text-muted)] hover:border-emerald-500/40 hover:text-emerald-400 transition cursor-pointer" style={{ borderColor: 'var(--input-border)' }}>
+                Board{decisions.length ? ` · ${decisions.length}` : ''}
+              </button>
+              <button onClick={() => setIsStackDrawerOpen(true)} className="text-[var(--text-muted)] hover:text-emerald-400 transition cursor-pointer">Room settings</button>
+            </div>
           </div>
 
           {/* Dynamic Intent Selector Tabs */}
