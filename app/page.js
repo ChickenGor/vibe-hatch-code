@@ -510,6 +510,21 @@ const STUDIO_AGENTS = [
   { id: 'noor', name: 'Noor', role: 'Critical Reviewer', accent: 'amber', summary: 'Challenges assumptions, risks, and missing edge cases.' },
 ];
 
+const PROVIDER_LABELS = {
+  google: 'Google Gemini',
+  anthropic: 'Anthropic Claude',
+  openai: 'OpenAI',
+  groq: 'Groq',
+  deepseek: 'DeepSeek',
+  grok: 'xAI Grok',
+  kimi: 'Moonshot AI (Kimi)',
+  mistral: 'Mistral AI',
+  together: 'Together AI',
+  perplexity: 'Perplexity',
+  openrouter: 'OpenRouter',
+  ollama: 'Ollama (Local)',
+};
+
 const agentInstruction = (agent) => {
   if (!agent) return '';
   return `You are ${agent.name}, the ${agent.role} in an AI product team. ${agent.summary} Speak from this role, refer to concrete trade-offs, and end with the single most useful next question or action. You are one participant in a project room; do not claim to have completed work you have not done.`;
@@ -2473,8 +2488,19 @@ export default function VibeHatchWizard() {
                 const isConnected = assignment.provider === 'ollama' || Boolean(customKeys[assignment.provider]);
                 const hasKnownModel = assignedModels.some((model) => model.id === assignment.modelId);
                 return (
-                  <div key={agent.id} className="grid grid-cols-[1fr_130px_200px] md:grid-cols-[1fr_180px_300px] gap-2 items-center text-sm">
-                    <span className="truncate font-semibold text-[var(--text-main)]">{agent.name}<span className="ml-1 font-normal text-[var(--text-dim)]">{isConnected ? '' : '• needs key'}</span></span>
+                  <div key={agent.id} className="grid grid-cols-1 gap-3 rounded-xl border p-3 md:grid-cols-[minmax(220px,1fr)_180px_minmax(280px,1.35fr)] md:items-center" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-black ${
+                        agent.accent === 'violet' ? 'bg-violet-500/20 text-violet-300' :
+                        agent.accent === 'sky' ? 'bg-sky-500/20 text-sky-300' :
+                        agent.accent === 'amber' ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'
+                      }`}>{agent.name.slice(0, 1)}</span>
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-2 text-sm font-semibold text-[var(--text-main)]">{agent.name}<span className={`text-[10px] font-mono font-normal ${isConnected ? 'text-emerald-400' : 'text-amber-400'}`}>{isConnected ? '● Ready' : '● Needs key'}</span></span>
+                        <span className="block truncate text-xs text-[var(--text-muted)]">{agent.role}</span>
+                        <span className="block truncate text-[10px] text-[var(--text-dim)]">{agent.summary}</span>
+                      </span>
+                    </div>
                     <select value={assignment.provider} onChange={(e) => {
                       const nextProvider = e.target.value;
                       const nextModel = effectiveModels(nextProvider)?.[0]?.id || '';
@@ -2484,8 +2510,8 @@ export default function VibeHatchWizard() {
                         return updated;
                       });
                       if (customKeys[nextProvider]) fetchLiveModels(nextProvider);
-                    }} className="rounded-md border px-2 py-2 bg-[var(--input-bg)] border-[var(--input-border)] text-sm text-[var(--text-main)] cursor-pointer">
-                      {Object.keys(PROVIDER_MODELS).map((providerId) => <option key={providerId} value={providerId}>{providerId}</option>)}
+                    }} className="rounded-md border px-2 py-2 bg-[var(--choice-bg)] border-[var(--input-border)] text-sm text-[var(--text-main)] cursor-pointer">
+                      {Object.keys(PROVIDER_MODELS).map((providerId) => <option key={providerId} value={providerId}>{PROVIDER_LABELS[providerId] || providerId}</option>)}
                     </select>
                     <div className="min-w-0">
                       <select
