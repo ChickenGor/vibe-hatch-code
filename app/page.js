@@ -2511,18 +2511,18 @@ export default function VibeHatchWizard() {
               <div className="px-2 pb-2 pt-1 text-xs font-mono font-bold uppercase tracking-wider text-[var(--text-dim)]">Providers</div>
             <div className="grid grid-cols-2 gap-1.5">
               {[
-                { id: 'google', name: 'Gemini' },
-                { id: 'anthropic', name: 'Claude' },
-                { id: 'openai', name: 'GPT-4o' },
+                { id: 'google', name: 'Google Gemini' },
+                { id: 'anthropic', name: 'Anthropic Claude' },
+                { id: 'openai', name: 'OpenAI' },
                 { id: 'groq', name: 'Groq' },
                 { id: 'deepseek', name: 'DeepSeek' },
-                { id: 'grok', name: 'Grok 2' },
-                { id: 'kimi', name: 'Kimi' },
-                { id: 'mistral', name: 'Mistral' },
-                { id: 'together', name: 'Together' },
+                { id: 'grok', name: 'xAI Grok' },
+                { id: 'kimi', name: 'Moonshot AI (Kimi)' },
+                { id: 'mistral', name: 'Mistral AI' },
+                { id: 'together', name: 'Together AI' },
                 { id: 'perplexity', name: 'Perplexity' },
                 { id: 'openrouter', name: 'OpenRouter' },
-                { id: 'ollama', name: 'Ollama' }
+                { id: 'ollama', name: 'Ollama (Local)' }
               ].map((prov) => {
                 const isProviderConnected = prov.id === 'ollama' || Boolean(customKeys[prov.id]);
                 return (
