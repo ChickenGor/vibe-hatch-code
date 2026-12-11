@@ -1297,20 +1297,20 @@ export default function VibeHatchWizard() {
 
   return (
     <div
-      className={`h-screen overflow-hidden flex relative transition-colors duration-500 selection:bg-emerald-500/30 selection:text-emerald-500 ${
+      className={`h-[100dvh] overflow-hidden flex relative transition-colors duration-500 selection:bg-emerald-500/30 selection:text-emerald-500 ${
         theme === 'light' ? 'light-mode bg-white text-slate-900' : 'bg-[#121214] text-zinc-100'
       }`}
     >
       {/* 1. LEFT SIDEBAR */}
       <aside
-        className={`border-r flex flex-col justify-between shrink-0 transition-all duration-300 ease-in-out fixed md:static inset-y-0 left-0 z-40 h-full md:h-screen ${
+        className={`border-r flex flex-col justify-start overflow-y-auto overscroll-contain shrink-0 transition-all duration-300 ease-in-out fixed md:static inset-y-0 left-0 z-40 h-[100dvh] ${
           isSidebarOpen 
             ? 'w-[280px] p-4 opacity-100 translate-x-0' 
             : 'w-0 p-0 opacity-0 overflow-hidden border-r-0 -translate-x-full md:translate-x-0 md:flex'
         }`}
         style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)' }}
       >
-        <div>
+        <div className="shrink-0">
           {/* Sidebar Top: active project */}
           <div className="flex items-center gap-2 mb-6">
             <button
@@ -1429,7 +1429,7 @@ export default function VibeHatchWizard() {
         </div>
 
         {/* Sidebar Bottom */}
-        <div className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--glass-border)' }}>
+        <div className="mt-auto shrink-0 space-y-3 pt-4 border-t" style={{ borderColor: 'var(--glass-border)' }}>
           {customKeys[provider] ? (
             <div className="p-2.5 rounded-lg border text-[10px] font-mono leading-relaxed text-left space-y-2" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>
               <div>
@@ -1530,7 +1530,7 @@ export default function VibeHatchWizard() {
       </aside>
 
       {/* 2. MAIN CENTERED CHAT COLUMN */}
-      <main className="flex-1 flex flex-col justify-between min-w-0 bg-[var(--bg-main)] relative h-full overflow-hidden">
+      <main className="flex-1 flex flex-col min-w-0 bg-[var(--bg-main)] relative h-[100dvh] overflow-hidden">
         
         {/* Sidebar Expand trigger (shows floating when sidebar is collapsed) */}
         {!isSidebarOpen && (
@@ -1646,7 +1646,7 @@ export default function VibeHatchWizard() {
         </div>
 
         {/* Dynamic center workspace */}
-        <div className="flex-1 overflow-hidden px-4 md:px-8 py-6 flex flex-col min-h-0">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 md:px-8 py-6 flex flex-col min-h-0">
           {errorMessage && (
             <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
               <span>{errorMessage}</span>
