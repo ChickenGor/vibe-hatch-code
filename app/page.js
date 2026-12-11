@@ -552,6 +552,7 @@ export default function VibeHatchWizard() {
   const [modelsStatus, setModelsStatus] = useState('');
   const [tempKeyInput, setTempKeyInput] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [settingsView, setSettingsView] = useState('connection');
   const [sessionsLeft, setSessionsLeft] = useState(1);
   const [isLimitModalOpen, setIsLimitModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -1725,7 +1726,11 @@ export default function VibeHatchWizard() {
                     <div className="relative">
                       <button
                         type="button"
-                        onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
+                      onClick={() => {
+                        const opening = !isModelDropdownOpen;
+                        setIsModelDropdownOpen(opening);
+                        if (opening && customKeys[provider] && !liveModels[provider]?.length) fetchLiveModels(provider);
+                      }}
                         className="text-[10px] font-mono text-zinc-500 hover:text-zinc-300 font-semibold flex items-center gap-1 transition select-none cursor-pointer px-2 py-1 rounded-md hover:bg-white/[0.04]"
                         title="Change LLM Model"
                       >
@@ -1919,7 +1924,11 @@ export default function VibeHatchWizard() {
                     <div className="relative">
                       <button
                         type="button"
-                        onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
+                      onClick={() => {
+                        const opening = !isModelDropdownOpen;
+                        setIsModelDropdownOpen(opening);
+                        if (opening && customKeys[provider] && !liveModels[provider]?.length) fetchLiveModels(provider);
+                      }}
                         className="text-[10px] font-mono text-zinc-500 hover:text-zinc-300 font-semibold flex items-center gap-1 transition select-none cursor-pointer px-2 py-1 rounded-md hover:bg-white/[0.04]"
                         title="Change LLM Model"
                       >
@@ -2473,9 +2482,12 @@ export default function VibeHatchWizard() {
                   Connect your AI
                 </h3>
               </div>
-              <span className="text-xs uppercase font-mono px-2.5 py-1 rounded font-semibold border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-main)' }}>
-                {customKeys[provider] ? `${provider.toUpperCase()} connected` : 'BYOK'}
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs uppercase font-mono px-2.5 py-1 rounded font-semibold border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-main)' }}>
+                  {customKeys[provider] ? `${provider.toUpperCase()} connected` : 'BYOK'}
+                </span>
+                <button type="button" onClick={() => setIsModalOpen(false)} className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)] cursor-pointer" aria-label="Close AI connections">✕</button>
+              </div>
             </div>
 
             <div className="space-y-3 text-sm leading-relaxed font-light mb-5" style={{ color: 'var(--text-muted)' }}>
@@ -2484,7 +2496,12 @@ export default function VibeHatchWizard() {
               </p>
             </div>
 
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 p-1.5 rounded-xl border mb-4" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
+            <div className="mb-5 flex w-fit gap-1 rounded-xl border p-1" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
+              <button type="button" onClick={() => setSettingsView('connection')} className={`rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${settingsView === 'connection' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>1. Connections</button>
+              <button type="button" onClick={() => setSettingsView('team')} className={`rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${settingsView === 'team' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>2. Team roles</button>
+            </div>
+
+            <div className={`${settingsView === 'connection' ? 'grid' : 'hidden'} grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 p-1.5 rounded-xl border mb-4`} style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
               {[
                 { id: 'google', name: 'Gemini' },
                 { id: 'anthropic', name: 'Claude' },
@@ -2522,7 +2539,7 @@ export default function VibeHatchWizard() {
               ))}
             </div>
 
-            <div className="mb-4 rounded-xl border p-3 space-y-2.5" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
+            <div className={`${settingsView === 'team' ? 'block' : 'hidden'} mb-4 rounded-xl border p-4 space-y-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
               <div className="flex items-center justify-between">
                 <span className="font-mono text-xs uppercase tracking-wider font-bold text-emerald-400">Team assignments</span>
                 <span className="text-xs text-[var(--text-dim)]">Reuse a model across roles — type any model ID</span>
@@ -2568,7 +2585,7 @@ export default function VibeHatchWizard() {
               })}
             </div>
 
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className={`${settingsView === 'connection' ? 'flex' : 'hidden'} mb-4 flex-wrap items-center justify-between gap-2`}>
               <span className="text-sm text-[var(--text-muted)]">{modelsStatus || 'Model lists load live from your provider — built-in lists are only a fallback, and any model ID can be typed.'}</span>
               <button
                 type="button"
@@ -2580,7 +2597,7 @@ export default function VibeHatchWizard() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveKey} className="space-y-4">
+            <form onSubmit={handleSaveKey} className={`${settingsView === 'connection' ? 'block' : 'hidden'} space-y-4`}>
               <div>
                 <label className="block text-sm font-mono uppercase tracking-wider mb-1.5 font-semibold">
                   Paste API Key:
