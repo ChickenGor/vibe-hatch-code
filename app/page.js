@@ -2478,32 +2478,32 @@ export default function VibeHatchWizard() {
             <div className="flex items-center justify-between pb-2 border-b mb-3" style={{ borderColor: 'var(--input-border)' }}>
               <div className="flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-amber-500"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                <h3 className="text-lg font-bold tracking-tight" style={{ color: 'var(--text-main)' }}>
+                <h3 className="text-base font-bold tracking-tight" style={{ color: 'var(--text-main)' }}>
                   Connect your AI
                 </h3>
               </div>
               <div className="flex items-center gap-3">
-                <span className="text-xs uppercase font-mono px-2.5 py-1 rounded font-semibold border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-main)' }}>
+                <span className="text-[10px] uppercase font-mono px-2 py-1 rounded font-semibold border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-main)' }}>
                   {customKeys[provider] ? `${provider.toUpperCase()} connected` : 'BYOK'}
                 </span>
                 <button type="button" onClick={() => setIsModalOpen(false)} className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)] cursor-pointer" aria-label="Close AI connections">✕</button>
               </div>
             </div>
 
-            <div className="text-sm leading-relaxed font-light mb-3" style={{ color: 'var(--text-muted)' }}>
+            <div className="text-xs leading-relaxed font-light mb-3" style={{ color: 'var(--text-muted)' }}>
               <p>
                 Connect provider keys once, then assign any connected model to your AI team. Keys are used only for requests you initiate.
               </p>
             </div>
 
             <div className="mb-3 flex w-fit gap-1 rounded-lg border p-1" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
-              <button type="button" onClick={() => setSettingsView('connection')} className={`rounded-md px-3 py-1.5 text-sm font-semibold transition cursor-pointer ${settingsView === 'connection' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>1. Connections</button>
+              <button type="button" onClick={() => setSettingsView('connection')} className={`rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${settingsView === 'connection' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>1. Connections</button>
               <button type="button" onClick={() => {
                 setSettingsView('team');
                 Object.keys(customKeys).forEach((providerId) => {
                   if (!liveModels[providerId]?.length) fetchLiveModels(providerId);
                 });
-              }} className={`rounded-md px-3 py-1.5 text-sm font-semibold transition cursor-pointer ${settingsView === 'team' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>2. Team roles</button>
+              }} className={`rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${settingsView === 'team' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>2. Team roles</button>
             </div>
 
             <div className={`${settingsView === 'connection' ? 'grid xl:grid-cols-[minmax(250px,0.75fr)_minmax(0,1.45fr)]' : 'block'} min-h-0 flex-1 gap-4`}>
@@ -2538,14 +2538,14 @@ export default function VibeHatchWizard() {
                     }
                     if (customKeys[prov.id]) fetchLiveModels(prov.id);
                   }}
-                  className={`py-2 px-2.5 rounded-lg text-sm font-medium transition cursor-pointer flex items-center justify-between gap-2 ${
+                  className={`py-2 px-2.5 rounded-lg text-xs font-medium transition cursor-pointer flex items-center justify-between gap-2 ${
                     provider === prov.id 
                       ? 'bg-emerald-500 text-white shadow-sm font-bold scale-[1.01]' 
                       : isProviderConnected ? 'text-emerald-300 bg-emerald-500/5 hover:bg-emerald-500/10' : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   <span>{prov.name}</span>
-                  <span className="flex items-center gap-1 text-[10px] font-mono uppercase">
+                  <span className="flex shrink-0 items-center gap-1 text-[9px] font-mono uppercase">
                     <span className={`h-2 w-2 rounded-full ${isProviderConnected ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-zinc-600'}`} />
                     {isProviderConnected ? 'Active' : 'Not set'}
                   </span>
@@ -2617,12 +2617,12 @@ export default function VibeHatchWizard() {
             </div>
 
             <div className={`${settingsView === 'connection' ? 'flex xl:col-start-2 xl:row-start-1' : 'hidden'} flex-wrap items-center justify-between gap-2 rounded-xl border p-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
-              <span className="text-sm text-[var(--text-muted)]">{modelsStatus || 'Model lists load live from your provider — built-in lists are only a fallback, and any model ID can be typed.'}</span>
+              <span className="text-xs text-[var(--text-muted)]">{modelsStatus || 'Model lists load live from your provider — built-in lists are only a fallback, and any model ID can be typed.'}</span>
               <button
                 type="button"
                 onClick={() => fetchLiveModels(provider)}
                 disabled={isFetchingModels}
-                className="shrink-0 cursor-pointer rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-400 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                className="shrink-0 cursor-pointer rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isFetchingModels ? 'Loading models…' : `Load live ${provider} models`}
               </button>
@@ -2630,7 +2630,7 @@ export default function VibeHatchWizard() {
 
             <form onSubmit={handleSaveKey} className={`${settingsView === 'connection' ? 'block xl:col-start-2 xl:row-start-2' : 'hidden'} space-y-2 rounded-xl border p-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
               <div>
-                <label className="block text-sm font-mono uppercase tracking-wider mb-1.5 font-semibold">
+                <label className="block text-xs font-mono uppercase tracking-wider mb-1 font-semibold">
                   Paste API Key:
                 </label>
                 <input
@@ -2645,12 +2645,12 @@ export default function VibeHatchWizard() {
                   }
                   value={provider === 'ollama' ? "" : tempKeyInput}
                   onChange={(e) => setTempKeyInput(e.target.value)}
-                  className="liquid-input font-mono text-sm"
+                  className="liquid-input font-mono text-xs !py-2"
                 />
                 
                 {provider !== 'ollama' && (
                   <>
-                    <div className="text-sm pt-1 pl-0.5">
+                    <div className="text-xs pt-1 pl-0.5">
                       <a 
                         href={getApiKeyLink()} 
                         target="_blank" 
@@ -2663,7 +2663,7 @@ export default function VibeHatchWizard() {
                     </div>
 
                     <div className="space-y-1 mt-2 text-left border-t pt-2" style={{ borderColor: 'var(--glass-border)' }}>
-                      <label className="block text-sm font-mono uppercase tracking-wider font-semibold">
+                      <label className="block text-xs font-mono uppercase tracking-wider font-semibold">
                         Daily request reminder:
                       </label>
                       <div className="flex items-center gap-2">
@@ -2677,16 +2677,16 @@ export default function VibeHatchWizard() {
                             setByokSafetyBudget(val);
                             localStorage.setItem('vibe_hatch_byok_budget', val.toString());
                           }}
-                          className="liquid-input font-mono text-sm w-28 !p-2"
+                          className="liquid-input font-mono text-xs w-24 !p-1.5"
                         />
-                        <span className="text-sm text-zinc-500">
+                        <span className="text-xs text-zinc-500">
                           requests. Warns you as usage approaches this limit.
                         </span>
                       </div>
                     </div>
 
                     <div className="space-y-1 mt-2 text-left border-t pt-2" style={{ borderColor: 'var(--glass-border)' }}>
-                      <label className="block text-sm font-mono uppercase tracking-wider font-semibold">
+                      <label className="block text-xs font-mono uppercase tracking-wider font-semibold">
                         Daily token reminder:
                       </label>
                       <div className="flex items-center gap-2">
@@ -2701,9 +2701,9 @@ export default function VibeHatchWizard() {
                             setByokTokenBudget(val);
                             localStorage.setItem('vibe_hatch_byok_token_budget', val.toString());
                           }}
-                          className="liquid-input font-mono text-sm w-36 !p-2"
+                          className="liquid-input font-mono text-xs w-28 !p-1.5"
                         />
-                        <span className="text-sm text-zinc-500">
+                        <span className="text-xs text-zinc-500">
                           tokens. Warns you as token consumption approaches this limit.
                         </span>
                       </div>
@@ -2716,12 +2716,12 @@ export default function VibeHatchWizard() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-5 py-2.5 text-sm font-medium rounded-lg transition cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium rounded-lg transition cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   Cancel
                 </button>
-                <button type="submit" className="liquid-btn-primary text-sm !py-2.5 !px-6 shadow-md cursor-pointer flex items-center gap-1.5 justify-center">
+                <button type="submit" className="liquid-btn-primary text-xs !py-2 !px-5 shadow-md cursor-pointer flex items-center gap-1.5 justify-center">
                   Activate Settings
                   <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 </button>
