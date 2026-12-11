@@ -2506,7 +2506,10 @@ export default function VibeHatchWizard() {
               }} className={`rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${settingsView === 'team' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>2. Team roles</button>
             </div>
 
-            <div className={`${settingsView === 'connection' ? 'grid' : 'hidden'} grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 p-1.5 rounded-xl border mb-4`} style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
+            <div className={`${settingsView === 'connection' ? 'grid xl:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.4fr)]' : 'block'} gap-6`}>
+            <aside className={`${settingsView === 'connection' ? 'block xl:row-span-2' : 'hidden'} rounded-xl border p-2`} style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
+              <div className="px-2 pb-2 pt-1 text-xs font-mono font-bold uppercase tracking-wider text-[var(--text-dim)]">Providers</div>
+            <div className="grid grid-cols-2 gap-1.5">
               {[
                 { id: 'google', name: 'Gemini' },
                 { id: 'anthropic', name: 'Claude' },
@@ -2520,7 +2523,9 @@ export default function VibeHatchWizard() {
                 { id: 'perplexity', name: 'Perplexity' },
                 { id: 'openrouter', name: 'OpenRouter' },
                 { id: 'ollama', name: 'Ollama' }
-              ].map((prov) => (
+              ].map((prov) => {
+                const isProviderConnected = prov.id === 'ollama' || Boolean(customKeys[prov.id]);
+                return (
                 <button
                   key={prov.id}
                   type="button"
@@ -2533,16 +2538,22 @@ export default function VibeHatchWizard() {
                     }
                     if (customKeys[prov.id]) fetchLiveModels(prov.id);
                   }}
-                  className={`py-2.5 px-2 rounded-lg text-sm font-medium transition cursor-pointer flex items-center justify-center gap-1 ${
+                  className={`py-2.5 px-3 rounded-lg text-sm font-medium transition cursor-pointer flex items-center justify-between gap-2 ${
                     provider === prov.id 
                       ? 'bg-emerald-500 text-white shadow-sm font-bold scale-[1.01]' 
-                      : 'text-zinc-400 hover:text-white'
+                      : isProviderConnected ? 'text-emerald-300 bg-emerald-500/5 hover:bg-emerald-500/10' : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  {prov.name}
+                  <span>{prov.name}</span>
+                  <span className="flex items-center gap-1 text-[10px] font-mono uppercase">
+                    <span className={`h-2 w-2 rounded-full ${isProviderConnected ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-zinc-600'}`} />
+                    {isProviderConnected ? 'Active' : 'Not set'}
+                  </span>
                 </button>
-              ))}
+                );
+              })}
             </div>
+            </aside>
 
             <div className={`${settingsView === 'team' ? 'block' : 'hidden'} mb-4 rounded-xl border p-4 space-y-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
               <div className="flex items-center justify-between">
@@ -2605,7 +2616,7 @@ export default function VibeHatchWizard() {
               })}
             </div>
 
-            <div className={`${settingsView === 'connection' ? 'flex' : 'hidden'} mb-4 flex-wrap items-center justify-between gap-2`}>
+            <div className={`${settingsView === 'connection' ? 'flex xl:col-start-2 xl:row-start-1' : 'hidden'} mb-4 flex-wrap items-center justify-between gap-2 rounded-xl border p-4`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
               <span className="text-sm text-[var(--text-muted)]">{modelsStatus || 'Model lists load live from your provider — built-in lists are only a fallback, and any model ID can be typed.'}</span>
               <button
                 type="button"
@@ -2617,7 +2628,7 @@ export default function VibeHatchWizard() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveKey} className={`${settingsView === 'connection' ? 'block' : 'hidden'} space-y-4`}>
+            <form onSubmit={handleSaveKey} className={`${settingsView === 'connection' ? 'block xl:col-start-2 xl:row-start-2' : 'hidden'} space-y-4 rounded-xl border p-5`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
               <div>
                 <label className="block text-sm font-mono uppercase tracking-wider mb-1.5 font-semibold">
                   Paste API Key:
@@ -2716,6 +2727,7 @@ export default function VibeHatchWizard() {
                 </button>
               </div>
             </form>
+            </div>
           </div>
           </div>
         </div>
