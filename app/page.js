@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import Editor from '@monaco-editor/react';
 import { buildStructuredHandoff } from '../lib/build-handoff';
+import ProjectWork from './project-work';
 
 const SvgIcon = ({ name, className = "w-3.5 h-3.5 inline-block shrink-0" }) => {
   switch (name) {
@@ -544,6 +545,7 @@ export default function VibeHatchWizard() {
   const [isBannerVisible, setIsBannerVisible] = useState(true);
   const [activeAgentId, setActiveAgentId] = useState('atlas');
   const [decisions, setDecisions] = useState([]);
+  const [projectContext, setProjectContext] = useState('');
   const [roleAssignments, setRoleAssignments] = useState({
     atlas: { provider: 'google', modelId: 'gemini-3.6-flash' },
     mira: { provider: 'google', modelId: 'gemini-3.6-flash' },
@@ -701,7 +703,7 @@ export default function VibeHatchWizard() {
     const model = effectiveModels(assignment?.provider).find((item) => item.id === assignment?.modelId);
     return model?.name || assignment?.modelId || 'Not assigned';
   };
-  const studioNudge = [systemNudge, agentInstruction(activeAgent)].filter(Boolean).join('\n\n');
+  const studioNudge = [systemNudge, agentInstruction(activeAgent), projectContext].filter(Boolean).join('\n\n');
 
   const recordDecision = () => {
     const title = window.prompt('What decision did the team make?');
@@ -896,6 +898,8 @@ export default function VibeHatchWizard() {
     const projectName = name?.trim();
     if (!projectName || projectName === activeFolder || folders.includes(projectName)) return;
     const previousName = activeFolder;
+    const previousWork = localStorage.getItem(`vibe_hatch_work_${encodeURIComponent(previousName)}`);
+    if (previousWork) localStorage.setItem(`vibe_hatch_work_${encodeURIComponent(projectName)}`, previousWork);
     localStorage.setItem(`vibe_hatch_decisions_${encodeURIComponent(projectName)}`, JSON.stringify(decisions));
     setFolders((current) => current.map((folder) => folder === previousName ? projectName : folder));
     setFolderChats((current) => ({ ...current, [projectName]: current[previousName], [previousName]: undefined }));
@@ -1066,7 +1070,7 @@ export default function VibeHatchWizard() {
       const response = await fetch('/api/council', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, participants, context: conversation }),
+        body: JSON.stringify({ question, participants, context: [{ role: 'user', content: projectContext }, ...conversation.slice(-5)] }),
       });
       if (!response.ok) {
         const failure = await response.json();
@@ -1338,7 +1342,7 @@ export default function VibeHatchWizard() {
 
   const copyOpenCodeHandoff = async () => {
     try {
-      await navigator.clipboard.writeText(buildStructuredHandoff(activeFolder, decisions, conversation));
+      await navigator.clipboard.writeText(buildStructuredHandoff(activeFolder, decisions, conversation, projectContext));
       setHandoffCopied(true);
       setTimeout(() => setHandoffCopied(false), 2000);
     } catch {
@@ -1347,7 +1351,7 @@ export default function VibeHatchWizard() {
   };
 
   const downloadOpenCodeHandoff = () => {
-    const blob = new Blob([buildStructuredHandoff(activeFolder, decisions, conversation)], { type: 'text/markdown;charset=utf-8;' });
+    const blob = new Blob([buildStructuredHandoff(activeFolder, decisions, conversation, projectContext)], { type: 'text/markdown;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -2033,7 +2037,7 @@ export default function VibeHatchWizard() {
         <div className="p-4 flex flex-col h-full overflow-y-auto justify-start">
           {/* Header Close button & Title */}
           <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b shrink-0" style={{ borderColor: 'var(--glass-border)' }}>
-            <span className="text-xs font-bold text-[var(--text-main)] font-mono uppercase tracking-wider">Project board</span>
+            <span className="text-xs font-bold text-[var(--text-main)] font-mono uppercase tracking-wider">Project work</span>
             <button
               onClick={() => setIsPreviewOpen(false)}
               className="p-1 rounded text-zinc-400 hover:text-white transition cursor-pointer hover:bg-[var(--choice-hover)] flex items-center justify-center"
@@ -2043,6 +2047,7 @@ export default function VibeHatchWizard() {
             </button>
           </div>
           
+          <ProjectWork key={activeFolder} project={activeFolder} onContext={setProjectContext} />
           {versions.length === 0 && !isCompiling ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto select-none">
               <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow border relative" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
