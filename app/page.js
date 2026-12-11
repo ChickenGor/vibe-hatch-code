@@ -519,7 +519,6 @@ export default function VibeHatchWizard() {
   // Theme state
   const [theme, setTheme] = useState('dark');
   const [isBannerVisible, setIsBannerVisible] = useState(true);
-  const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
   const [activeAgentId, setActiveAgentId] = useState('atlas');
   const [decisions, setDecisions] = useState([]);
   const [roleAssignments, setRoleAssignments] = useState({
@@ -666,6 +665,9 @@ export default function VibeHatchWizard() {
   const activeAgent = STUDIO_AGENTS.find((agent) => agent.id === activeAgentId) || STUDIO_AGENTS[0];
   // Live-fetched provider models when available; built-in presets are only a fallback.
   const effectiveModels = (providerId) => (liveModels[providerId]?.length ? liveModels[providerId] : (PROVIDER_MODELS[providerId] || []));
+  const activeRoleAssignment = roleAssignments[activeAgent.id] || { provider, modelId };
+  const activeRoleProvider = activeRoleAssignment.provider || provider;
+  const activeRoleModelId = activeRoleAssignment.modelId || modelId;
   const getRoleModelLabel = (agentId) => {
     const assignment = roleAssignments[agentId];
     const model = effectiveModels(assignment?.provider).find((item) => item.id === assignment?.modelId);
@@ -952,6 +954,11 @@ export default function VibeHatchWizard() {
     if (e) e.preventDefault();
     const promptText = directText || chatInput;
     if (!promptText.trim() || isLoading) return;
+    if (activeRoleProvider !== 'ollama' && !customKeys[activeRoleProvider]) {
+      setErrorMessage(`${activeAgent.name}'s assigned provider needs an API key. Update it in API Configuration → Team roles.`);
+      setIsModalOpen(true);
+      return;
+    }
 
     setErrorMessage('');
     const updatedConversation = [...conversation, { role: 'user', content: promptText }];
@@ -965,9 +972,9 @@ export default function VibeHatchWizard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           conversation: updatedConversation,
-          provider,
-          modelId,
-          customApiKey: customKeys[provider] || null,
+          provider: activeRoleProvider,
+          modelId: activeRoleModelId,
+          customApiKey: customKeys[activeRoleProvider] || null,
           temperature,
           maxTokens,
           systemNudge: studioNudge,
@@ -980,13 +987,13 @@ export default function VibeHatchWizard() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to get chat response.');
 
-      setConversation(prev => [...prev, { role: 'assistant', agentId: activeAgent.id, provider, modelId, content: data.result }]);
+      setConversation(prev => [...prev, { role: 'assistant', agentId: activeAgent.id, provider: activeRoleProvider, modelId: activeRoleModelId, content: data.result }]);
       
       if (data.usage) {
         const totalUsed = data.usage.totalTokens || 0;
         setLastResponseTokens(totalUsed);
         
-        if (customKeys[provider]) {
+        if (customKeys[activeRoleProvider]) {
           const today = new Date().toISOString().split('T')[0];
           const nextTokens = byokTokensToday + totalUsed;
           setByokTokensToday(nextTokens);
@@ -994,7 +1001,7 @@ export default function VibeHatchWizard() {
         }
       }
 
-      if (customKeys[provider]) {
+      if (customKeys[activeRoleProvider]) {
         const today = new Date().toISOString().split('T')[0];
         const nextCount = byokRequestsToday + 1;
         setByokRequestsToday(nextCount);
@@ -1723,59 +1730,9 @@ export default function VibeHatchWizard() {
                     </button>
                   </div>
                   <div className="flex items-center gap-3">
-                    <div className="relative">
-                      <button
-                        type="button"
-                      onClick={() => {
-                        const opening = !isModelDropdownOpen;
-                        setIsModelDropdownOpen(opening);
-                        if (opening && customKeys[provider] && !liveModels[provider]?.length) fetchLiveModels(provider);
-                      }}
-                        className="text-[10px] font-mono text-zinc-500 hover:text-zinc-300 font-semibold flex items-center gap-1 transition select-none cursor-pointer px-2 py-1 rounded-md hover:bg-white/[0.04]"
-                        title="Change LLM Model"
-                      >
-                        <span>{getActiveModelLabel()}</span>
-                        <span className="text-[8px] text-zinc-500/80">▼</span>
-                      </button>
-
-                      {isModelDropdownOpen && (
-                        <>
-                          {/* Invisible Click Backdrop */}
-                          <div 
-                            className="fixed inset-0 z-40" 
-                            onClick={() => setIsModelDropdownOpen(false)}
-                          />
-                          {/* Dropdown Options Container */}
-                          <div 
-                            className="absolute bottom-full right-0 mb-2 w-72 max-w-[90vw] max-h-80 overflow-y-auto rounded-xl border shadow-xl z-50 py-1.5 animate-slide-in text-left"
-                            style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}
-                          >
-                            <div className="px-3 py-1 text-[8px] uppercase tracking-wider font-mono text-zinc-500 font-bold border-b mb-1" style={{ borderColor: 'var(--input-border)' }}>
-                              Select Engine
-                            </div>
-                            {effectiveModels(provider).map((m) => (
-                              <button
-                                key={m.id}
-                                type="button"
-                                onClick={() => {
-                                  setModelId(m.id);
-                                  localStorage.setItem('vibe_hatch_model_id', m.id);
-                                  setIsModelDropdownOpen(false);
-                                }}
-                                className={`w-full px-3 py-1.5 text-left font-mono transition cursor-pointer flex items-center justify-between hover:bg-[var(--choice-hover)] ${
-                                  modelId === m.id 
-                                    ? 'text-emerald-500 font-bold bg-emerald-500/5' 
-                                    : 'text-zinc-400 hover:text-zinc-200'
-                                }`}
-                              >
-                                <span>{m.name}</span>
-                                {modelId === m.id && <span>✓</span>}
-                              </button>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
+                    <span className="text-[10px] font-mono text-zinc-500 font-semibold select-none px-2 py-1 rounded-md" title={`New message goes to ${activeAgent.name} using ${getRoleModelLabel(activeAgent.id)}`}>
+                      {activeAgent.name} · {getRoleModelLabel(activeAgent.id)}
+                    </span>
                     <button
                       type="button"
                       disabled={isLoading || !chatInput.trim()}
@@ -1921,59 +1878,9 @@ export default function VibeHatchWizard() {
                     disabled={isLoading}
                   />
                   <div className="flex items-center gap-2 shrink-0">
-                    <div className="relative">
-                      <button
-                        type="button"
-                      onClick={() => {
-                        const opening = !isModelDropdownOpen;
-                        setIsModelDropdownOpen(opening);
-                        if (opening && customKeys[provider] && !liveModels[provider]?.length) fetchLiveModels(provider);
-                      }}
-                        className="text-[10px] font-mono text-zinc-500 hover:text-zinc-300 font-semibold flex items-center gap-1 transition select-none cursor-pointer px-2 py-1 rounded-md hover:bg-white/[0.04]"
-                        title="Change LLM Model"
-                      >
-                        <span>{getActiveModelLabel()}</span>
-                        <span className="text-[8px] text-zinc-500/80">▼</span>
-                      </button>
-
-                      {isModelDropdownOpen && (
-                        <>
-                          {/* Invisible Click Backdrop */}
-                          <div 
-                            className="fixed inset-0 z-40" 
-                            onClick={() => setIsModelDropdownOpen(false)}
-                          />
-                          {/* Dropdown Options Container */}
-                          <div 
-                            className="absolute bottom-full right-0 mb-2 w-72 max-w-[90vw] max-h-80 overflow-y-auto rounded-xl border shadow-xl z-50 py-1.5 animate-slide-in text-left"
-                            style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}
-                          >
-                            <div className="px-3 py-1 text-[8px] uppercase tracking-wider font-mono text-zinc-500 font-bold border-b mb-1" style={{ borderColor: 'var(--input-border)' }}>
-                              Select Engine
-                            </div>
-                            {effectiveModels(provider).map((m) => (
-                              <button
-                                key={m.id}
-                                type="button"
-                                onClick={() => {
-                                  setModelId(m.id);
-                                  localStorage.setItem('vibe_hatch_model_id', m.id);
-                                  setIsModelDropdownOpen(false);
-                                }}
-                                className={`w-full px-3 py-1.5 text-left font-mono transition cursor-pointer flex items-center justify-between hover:bg-[var(--choice-hover)] ${
-                                  modelId === m.id 
-                                    ? 'text-emerald-500 font-bold bg-emerald-500/5' 
-                                    : 'text-zinc-400 hover:text-zinc-200'
-                                }`}
-                              >
-                                <span>{m.name}</span>
-                                {modelId === m.id && <span>✓</span>}
-                              </button>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
+                    <span className="max-w-44 truncate rounded-md border border-[var(--input-border)] px-2 py-1 text-[10px] font-mono text-[var(--text-muted)]" title={`Replying to ${activeAgent.name} using ${getRoleModelLabel(activeAgent.id)}`}>
+                      {activeAgent.name} · {getRoleModelLabel(activeAgent.id)}
+                    </span>
                     <button
                       type="button"
                       disabled={isLoading || !chatInput.trim()}
