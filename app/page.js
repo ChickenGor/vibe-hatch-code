@@ -2617,12 +2617,12 @@ export default function VibeHatchWizard() {
             </div>
 
             <div className={`${settingsView === 'connection' ? 'flex xl:col-start-2 xl:row-start-1' : 'hidden'} flex-wrap items-center justify-between gap-2 rounded-xl border p-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
-              <span className="text-xs text-[var(--text-muted)]">{modelsStatus || 'Model lists load live from your provider — built-in lists are only a fallback, and any model ID can be typed.'}</span>
+              <span className="!text-[11px] text-[var(--text-muted)]">{modelsStatus || 'Model lists load live from your provider — built-in lists are only a fallback, and any model ID can be typed.'}</span>
               <button
                 type="button"
                 onClick={() => fetchLiveModels(provider)}
                 disabled={isFetchingModels}
-                className="shrink-0 cursor-pointer rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                className="shrink-0 cursor-pointer rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 !text-[11px] font-semibold text-emerald-400 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isFetchingModels ? 'Loading models…' : `Load live ${provider} models`}
               </button>
@@ -2630,7 +2630,7 @@ export default function VibeHatchWizard() {
 
             <form onSubmit={handleSaveKey} className={`${settingsView === 'connection' ? 'block xl:col-start-2 xl:row-start-2' : 'hidden'} space-y-2 rounded-xl border p-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
               <div>
-                <label className="block text-xs font-mono uppercase tracking-wider mb-1 font-semibold">
+                <label className="block !text-[11px] font-mono uppercase tracking-wider mb-1 font-semibold">
                   Paste API Key:
                 </label>
                 <input
@@ -2645,12 +2645,12 @@ export default function VibeHatchWizard() {
                   }
                   value={provider === 'ollama' ? "" : tempKeyInput}
                   onChange={(e) => setTempKeyInput(e.target.value)}
-                  className="liquid-input font-mono text-xs !py-2"
+                  className="liquid-input font-mono !text-[12px] !py-1.5"
                 />
                 
                 {provider !== 'ollama' && (
                   <>
-                    <div className="text-xs pt-1 pl-0.5">
+                    <div className="!text-[11px] pt-1 pl-0.5">
                       <a 
                         href={getApiKeyLink()} 
                         target="_blank" 
@@ -2663,7 +2663,7 @@ export default function VibeHatchWizard() {
                     </div>
 
                     <div className="space-y-1 mt-2 text-left border-t pt-2" style={{ borderColor: 'var(--glass-border)' }}>
-                      <label className="block text-xs font-mono uppercase tracking-wider font-semibold">
+                      <label className="block !text-[10px] font-mono uppercase tracking-wider font-semibold">
                         Daily request reminder:
                       </label>
                       <div className="flex items-center gap-2">
@@ -2677,16 +2677,16 @@ export default function VibeHatchWizard() {
                             setByokSafetyBudget(val);
                             localStorage.setItem('vibe_hatch_byok_budget', val.toString());
                           }}
-                          className="liquid-input font-mono text-xs w-24 !p-1.5"
+                          className="liquid-input font-mono !text-[12px] w-24 !p-1.5"
                         />
-                        <span className="text-xs text-zinc-500">
+                        <span className="!text-[11px] text-zinc-500">
                           requests. Warns you as usage approaches this limit.
                         </span>
                       </div>
                     </div>
 
                     <div className="space-y-1 mt-2 text-left border-t pt-2" style={{ borderColor: 'var(--glass-border)' }}>
-                      <label className="block text-xs font-mono uppercase tracking-wider font-semibold">
+                      <label className="block !text-[10px] font-mono uppercase tracking-wider font-semibold">
                         Daily token reminder:
                       </label>
                       <div className="flex items-center gap-2">
@@ -2701,9 +2701,9 @@ export default function VibeHatchWizard() {
                             setByokTokenBudget(val);
                             localStorage.setItem('vibe_hatch_byok_token_budget', val.toString());
                           }}
-                          className="liquid-input font-mono text-xs w-28 !p-1.5"
+                          className="liquid-input font-mono !text-[12px] w-28 !p-1.5"
                         />
-                        <span className="text-xs text-zinc-500">
+                        <span className="!text-[11px] text-zinc-500">
                           tokens. Warns you as token consumption approaches this limit.
                         </span>
                       </div>
@@ -2716,12 +2716,12 @@ export default function VibeHatchWizard() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium rounded-lg transition cursor-pointer"
+                  className="px-4 py-2 !text-[11px] font-medium rounded-lg transition cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   Cancel
                 </button>
-                <button type="submit" className="liquid-btn-primary text-xs !py-2 !px-5 shadow-md cursor-pointer flex items-center gap-1.5 justify-center">
+                <button type="submit" className="liquid-btn-primary !text-[11px] !py-2 !px-5 shadow-md cursor-pointer flex items-center gap-1.5 justify-center">
                   Activate Settings
                   <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 </button>
