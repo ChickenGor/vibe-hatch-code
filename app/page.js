@@ -2472,13 +2472,13 @@ export default function VibeHatchWizard() {
 
       {/* Model settings configuration modal — full-screen scrollable sheet */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-md animate-fade-in">
-          <div className="min-h-full w-full px-3 py-3 sm:px-6 sm:py-6">
-          <div className="liquid-glass-card relative mx-auto flex min-h-[calc(100dvh-1.5rem)] w-full max-w-6xl flex-col shadow-2xl sm:min-h-[calc(100dvh-3rem)] !p-6 sm:!p-10" style={{ borderRadius: 0, border: 'none' }}>
-            <div className="flex items-center justify-between pb-3 border-b mb-4" style={{ borderColor: 'var(--input-border)' }}>
+        <div className="fixed inset-0 z-50 overflow-hidden bg-black/80 backdrop-blur-md animate-fade-in">
+          <div className="h-full w-full">
+          <div className="liquid-glass-card relative mx-auto flex h-[100dvh] w-full max-w-none flex-col overflow-hidden shadow-2xl !p-5 sm:!p-6" style={{ borderRadius: 0, border: 'none' }}>
+            <div className="flex items-center justify-between pb-2 border-b mb-3" style={{ borderColor: 'var(--input-border)' }}>
               <div className="flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-amber-500"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                <h3 className="text-xl font-bold tracking-tight" style={{ color: 'var(--text-main)' }}>
+                <h3 className="text-lg font-bold tracking-tight" style={{ color: 'var(--text-main)' }}>
                   Connect your AI
                 </h3>
               </div>
@@ -2490,25 +2490,25 @@ export default function VibeHatchWizard() {
               </div>
             </div>
 
-            <div className="space-y-3 text-sm leading-relaxed font-light mb-5" style={{ color: 'var(--text-muted)' }}>
+            <div className="text-sm leading-relaxed font-light mb-3" style={{ color: 'var(--text-muted)' }}>
               <p>
                 Connect provider keys once, then assign any connected model to your AI team. Keys are used only for requests you initiate.
               </p>
             </div>
 
-            <div className="mb-5 flex w-fit gap-1 rounded-xl border p-1" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
-              <button type="button" onClick={() => setSettingsView('connection')} className={`rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${settingsView === 'connection' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>1. Connections</button>
+            <div className="mb-3 flex w-fit gap-1 rounded-lg border p-1" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
+              <button type="button" onClick={() => setSettingsView('connection')} className={`rounded-md px-3 py-1.5 text-sm font-semibold transition cursor-pointer ${settingsView === 'connection' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>1. Connections</button>
               <button type="button" onClick={() => {
                 setSettingsView('team');
                 Object.keys(customKeys).forEach((providerId) => {
                   if (!liveModels[providerId]?.length) fetchLiveModels(providerId);
                 });
-              }} className={`rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${settingsView === 'team' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>2. Team roles</button>
+              }} className={`rounded-md px-3 py-1.5 text-sm font-semibold transition cursor-pointer ${settingsView === 'team' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>2. Team roles</button>
             </div>
 
-            <div className={`${settingsView === 'connection' ? 'grid xl:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.4fr)]' : 'block'} gap-6`}>
-            <aside className={`${settingsView === 'connection' ? 'block xl:row-span-2' : 'hidden'} rounded-xl border p-2`} style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
-              <div className="px-2 pb-2 pt-1 text-xs font-mono font-bold uppercase tracking-wider text-[var(--text-dim)]">Providers</div>
+            <div className={`${settingsView === 'connection' ? 'grid xl:grid-cols-[minmax(250px,0.75fr)_minmax(0,1.45fr)]' : 'block'} min-h-0 flex-1 gap-4`}>
+            <aside className={`${settingsView === 'connection' ? 'block xl:row-span-2' : 'hidden'} rounded-xl border p-1.5`} style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
+              <div className="px-2 pb-1 pt-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--text-dim)]">Providers</div>
             <div className="grid grid-cols-2 gap-1.5">
               {[
                 { id: 'google', name: 'Google Gemini' },
@@ -2538,7 +2538,7 @@ export default function VibeHatchWizard() {
                     }
                     if (customKeys[prov.id]) fetchLiveModels(prov.id);
                   }}
-                  className={`py-2.5 px-3 rounded-lg text-sm font-medium transition cursor-pointer flex items-center justify-between gap-2 ${
+                  className={`py-2 px-2.5 rounded-lg text-sm font-medium transition cursor-pointer flex items-center justify-between gap-2 ${
                     provider === prov.id 
                       ? 'bg-emerald-500 text-white shadow-sm font-bold scale-[1.01]' 
                       : isProviderConnected ? 'text-emerald-300 bg-emerald-500/5 hover:bg-emerald-500/10' : 'text-zinc-400 hover:text-white'
@@ -2616,7 +2616,7 @@ export default function VibeHatchWizard() {
               })}
             </div>
 
-            <div className={`${settingsView === 'connection' ? 'flex xl:col-start-2 xl:row-start-1' : 'hidden'} mb-4 flex-wrap items-center justify-between gap-2 rounded-xl border p-4`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
+            <div className={`${settingsView === 'connection' ? 'flex xl:col-start-2 xl:row-start-1' : 'hidden'} flex-wrap items-center justify-between gap-2 rounded-xl border p-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
               <span className="text-sm text-[var(--text-muted)]">{modelsStatus || 'Model lists load live from your provider — built-in lists are only a fallback, and any model ID can be typed.'}</span>
               <button
                 type="button"
@@ -2628,7 +2628,7 @@ export default function VibeHatchWizard() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveKey} className={`${settingsView === 'connection' ? 'block xl:col-start-2 xl:row-start-2' : 'hidden'} space-y-4 rounded-xl border p-5`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
+            <form onSubmit={handleSaveKey} className={`${settingsView === 'connection' ? 'block xl:col-start-2 xl:row-start-2' : 'hidden'} space-y-2 rounded-xl border p-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
               <div>
                 <label className="block text-sm font-mono uppercase tracking-wider mb-1.5 font-semibold">
                   Paste API Key:
@@ -2650,7 +2650,7 @@ export default function VibeHatchWizard() {
                 
                 {provider !== 'ollama' && (
                   <>
-                    <div className="text-sm pt-2 pl-0.5">
+                    <div className="text-sm pt-1 pl-0.5">
                       <a 
                         href={getApiKeyLink()} 
                         target="_blank" 
@@ -2662,7 +2662,7 @@ export default function VibeHatchWizard() {
                       </a>
                     </div>
 
-                    <div className="space-y-1.5 mt-4 text-left border-t pt-3" style={{ borderColor: 'var(--glass-border)' }}>
+                    <div className="space-y-1 mt-2 text-left border-t pt-2" style={{ borderColor: 'var(--glass-border)' }}>
                       <label className="block text-sm font-mono uppercase tracking-wider font-semibold">
                         Daily request reminder:
                       </label>
@@ -2685,7 +2685,7 @@ export default function VibeHatchWizard() {
                       </div>
                     </div>
 
-                    <div className="space-y-1.5 mt-4 text-left border-t pt-3" style={{ borderColor: 'var(--glass-border)' }}>
+                    <div className="space-y-1 mt-2 text-left border-t pt-2" style={{ borderColor: 'var(--glass-border)' }}>
                       <label className="block text-sm font-mono uppercase tracking-wider font-semibold">
                         Daily token reminder:
                       </label>
@@ -2712,7 +2712,7 @@ export default function VibeHatchWizard() {
                 )}
               </div>
 
-              <div className="sticky bottom-0 z-10 -mb-6 -mx-6 flex items-center justify-end gap-3 border-t px-6 pb-6 pt-3 backdrop-blur-md sm:-mb-10 sm:-mx-10 sm:px-10 sm:pb-10" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--glass-bg)' }}>
+              <div className="sticky bottom-0 z-10 -mb-3 -mx-3 mt-2 flex items-center justify-end gap-3 border-t px-3 pb-3 pt-2 backdrop-blur-md sm:-mb-3 sm:-mx-3 sm:px-3 sm:pb-3" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--glass-bg)' }}>
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
