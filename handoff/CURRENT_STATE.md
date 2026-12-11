@@ -30,6 +30,7 @@ Vibe Hatch is evolving from a prompt generator into a BYOK AI product-team works
 
 ## Recent commits
 
+- `417651f feat: load live provider models, custom IDs, full-screen settings`
 - `f5ec8dc feat: add OpenRouter provider and harden council rounds`
 - `edf6b70 fix: make settings modal full-screen and scrollable`
 - `f1f5f50 feat: add multi-model council rounds`
@@ -39,7 +40,7 @@ Vibe Hatch is evolving from a prompt generator into a BYOK AI product-team works
 
 ## Current uncommitted work
 
-None recorded at handoff time. The team-room UI/handoff changes and this folder were committed as `feat: add team room handoff workflow`. A later session added OpenRouter support and council hardening (committed as `f5ec8dc`, later `edf6b70` for the scrollable modal) and verified a live local-Ollama council round (Mira-only): independent reply and summary badges were correct after the summarizer-identity fix. The live-models/full-screen settings work is committed separately; its endpoint was verified against OpenRouter's public catalogue and local Ollama.
+None recorded at handoff time. The team-room UI/handoff changes and this folder were committed as `feat: add team room handoff workflow`. A later session added OpenRouter support and council hardening (committed as `f5ec8dc`, later `edf6b70` for the scrollable modal) and verified a live local-Ollama council round (Mira-only): independent reply and summary badges were correct after the summarizer-identity fix. The live-models/full-screen settings work is committed separately as `417651f` (pushed); its endpoint was verified against OpenRouter's public catalogue and local Ollama. After that commit, the takeover prompt files (`OPENCODE_PROMPT.md`, `OPENCODE_NEXT_TASK.md`) were refreshed for a fresh Codex/OpenCode session: they now point at the outstanding live-key verification and server persistence instead of the already-completed OpenRouter work.
 
 ## Important product rules
 
