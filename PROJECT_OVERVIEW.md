@@ -1,5 +1,69 @@
 # Vibe Hatch Code
 
+Updated: 11 December 2026.
+
+## Current implementation update
+
+This section supersedes older descriptions below where the council workflow differs.
+
+### Council discussion
+
+Ask council now runs two rounds. First, each connected role forms an independent opinion. Second, successful roles read the initial answers, challenge an argument, explain whether their position changed, and identify evidence that would settle the question. Atlas produces Recommendation, Remaining dissent, Next action, and Evidence that would change the decision.
+
+Four successful participants normally require nine generation calls: four initial views, four challenges, and one decision. Partial failures are supported. The server returns the completed discussion together; the role activity card is a waiting indicator, not live provider completion telemetry. An optional third rebuttal round is not implemented.
+
+### Current user experience
+
+- Fresh rooms show decision-oriented starters: stress-test an idea, compare stacks, cut MVP scope, and identify risks. Selecting a starter fills the input without sending a request.
+- Connections and Team roles are separate settings tabs. Role cards show colored avatars, responsibilities, provider, and assigned model.
+- Individual messages use the selected role's provider, model, and key. The input displays that assignment.
+- Council messages are labelled Initial view, Cross-examination, and Council decision.
+- A final decision offers Record decision and Open build handoff. Recording still requires manual confirmation.
+- Handoff export controls and the build action appear after a decision is saved. Opening the board alone does not generate a build plan.
+
+### Architecture and storage
+
+The project uses Next.js App Router, React, Tailwind CSS, and the Vercel AI SDK with provider adapters. Package versions include several `latest` dependencies, so pinning versions would improve reproducibility.
+
+The main UI is `app/page.js`. API handlers include `app/api/chat/route.js`, `app/api/council/route.js`, and `app/api/models/route.js`. Council validation and prompt construction live in `lib/council-validation.js`; model normalization lives in `lib/provider-models.js`. Automated tests are under `tests/`.
+
+Settings, keys, conversations, and decisions use browser-local state/localStorage. There is no shared account/database persistence described here. Clearing browser storage can remove saved information. Decisions use a shared browser storage key; full project-specific isolation needs improvement and verification.
+
+Keys stored in localStorage are accessible to scripts running on the app origin. For a user-initiated request, the browser sends the selected key to the application server, which calls the provider. Browser-local storage does not mean the key never passes through the server. Never put keys in Git, documentation, or logs.
+
+Saved-key indicators do not prove billing credits, model entitlement, or connectivity. Ollama needs no key, but a hosted Vercel server cannot reach Ollama on the user's localhost. Provider catalogs can include models incompatible with the application's request format. Perplexity needs fallback/manual model selection rather than the same live discovery mechanism used by other providers.
+
+### Handoff capability
+
+The Markdown handoff contains the project name, latest decision, recent discussion, implementation instructions, general acceptance criteria, and expected response format. Users copy or download it for OpenCode. The app does not execute OpenCode or automatically edit device files.
+
+A fuller build specification remains future work: target user, explicit scope/non-goals, architecture rationale, ordered tasks with acceptance criteria, unresolved dissent, and assumptions that invalidate the plan. Its quality should be tested by giving an exported task to OpenCode and comparing the result against intent.
+
+### Verification and limitations
+
+The last recorded test run passed 26 Node tests covering validation, council prompt assembly, model normalization, and prompt/file helpers. These tests do not verify rendered layouts, paid-provider calls, or council decision quality. Production build attempts encountered a Google Fonts download error for Plus Jakarta Sans; a successful deployment build needs confirmation separately.
+
+The council needs comparison against a single strong model and a self-critique baseline. More model calls do not guarantee better decisions. Security hardening, JSON backup/restore, consistent branding, remaining legacy quota text, reliable timeouts, and project-specific storage are outstanding review items.
+
+### Next milestones
+
+1. Verify a complete council request with valid user-owned keys, including partial failure.
+2. Improve timeout handling and progress/error feedback from that test.
+3. Evaluate 10–15 decision questions against single-model and self-critique baselines.
+4. Build and validate a structured handoff with OpenCode.
+5. Add project backup/restore and improve decision isolation.
+6. Harden key handling and confirm a production deployment.
+
+### Release and development handover
+
+Repository: https://github.com/ChickenGor/vibe-hatch-code
+
+Deployment used during development: https://vibe-hatch-code-five.vercel.app
+
+Release workflow: local changes → commit → push main → Vercel deployment. `origin/main` is a locally cached reference; its state alone does not independently prove the latest GitHub or Vercel state.
+
+Read this overview for product context and `handoff/` for continuation notes. Inspect Git status and recent commits before editing, preserve unrelated changes, and record actual verification results. Keep secrets out of handoff documents.
+
 Vibe Hatch Code is a **bring-your-own-key (BYOK) AI project room**. It helps a founder turn a product idea, problem, or technical choice into a structured team discussion, a decision, and eventually a build handoff for a coding agent such as OpenCode.
 
 The product is not meant to be a single chatbot. It is a small AI council where several specialised AI roles can disagree, challenge assumptions, and produce a better next step together.

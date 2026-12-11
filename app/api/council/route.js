@@ -11,6 +11,16 @@ import { createMoonshotAI } from '@ai-sdk/moonshotai';
 import { createXai } from '@ai-sdk/xai';
 import { validateCouncilRequest, buildCouncilContext, buildCrossExaminationPrompt, buildCouncilDecisionPrompt } from '../../../lib/council-validation';
 
+export const maxDuration = 90;
+
+function boundedGeneration(options, requestSignal) {
+  return generateText({
+    ...options,
+    maxRetries: 0,
+    abortSignal: AbortSignal.any([requestSignal, AbortSignal.timeout(20_000)]),
+  });
+}
+
 function modelFor(provider, apiKey, modelId) {
   switch (provider) {
     case 'anthropic': return createAnthropic({ apiKey })(modelId);
@@ -39,15 +49,24 @@ export async function POST(request) {
     const validParticipants = validation.validParticipants;
     const recentContext = buildCouncilContext(context);
 
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        const emit = (event) => { try { controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)); } catch {} };
+        const finish = (data) => { emit({ type: 'complete', data }); };
+        try {
+
     const settled = await Promise.allSettled(validParticipants.map(async (participant) => {
-      const { text, usage } = await generateText({
+      const { text, usage } = await boundedGeneration({
         model: modelFor(participant.provider, participant.apiKey, participant.modelId),
         system: `You are ${participant.role.name}, the ${participant.role.title} in a software product council. Your job is to ${participant.role.focus}. This is round 1: form an independent view before seeing the other roles. Be concise and concrete. State your position, the most important trade-off, and one recommended next action.`,
         prompt: `Project context:\n${recentContext || 'No earlier context.'}\n\nFounder question:\n${question.trim()}`,
         temperature: 0.35,
-        maxTokens: 350,
-      });
-      return { roleId: participant.roleId, name: participant.role.name, provider: participant.provider, modelId: participant.modelId, content: text, usage };
+        maxOutputTokens: 350,
+      }, request.signal);
+      const reply = { roleId: participant.roleId, name: participant.role.name, provider: participant.provider, modelId: participant.modelId, content: text, usage };
+      emit({ type: 'reply', round: 'initial', reply });
+      return reply;
     }));
 
     const replies = [];
@@ -70,22 +89,22 @@ export async function POST(request) {
     });
 
     if (!replies.length) {
-      return NextResponse.json(
-        { error: failures[0]?.error || 'The council round could not be completed.', failures },
-        { status: 502 },
-      );
+      finish({ error: 'No council roles could respond. Check provider access and credits.', failures });
+      return;
     }
 
     const crossExaminationSettled = await Promise.allSettled(replies.map(async (reply) => {
       const participant = validParticipants.find((candidate) => candidate.roleId === reply.roleId);
-      const { text, usage } = await generateText({
+      const { text, usage } = await boundedGeneration({
         model: modelFor(participant.provider, participant.apiKey, participant.modelId),
         system: `You are ${participant.role.name}, the ${participant.role.title} in a software product council. This is round 2: cross-examination. Read the other initial views. Name the strongest point you disagree with, explain why, and say whether your position changed. Do not agree politely without a reason. If there is no material disagreement, say exactly why. End with the one fact or experiment that would settle the remaining question.`,
         prompt: buildCrossExaminationPrompt(question, replies),
         temperature: 0.3,
-        maxTokens: 280,
-      });
-      return { roleId: participant.roleId, name: participant.role.name, provider: participant.provider, modelId: participant.modelId, content: text, usage };
+        maxOutputTokens: 280,
+      }, request.signal);
+      const result = { roleId: participant.roleId, name: participant.role.name, provider: participant.provider, modelId: participant.modelId, content: text, usage };
+      emit({ type: 'reply', round: 'cross', reply: result });
+      return result;
     }));
 
     const crossExamination = [];
@@ -109,17 +128,17 @@ export async function POST(request) {
     };
 
     try {
-      const { text: summary, usage: summaryUsage } = await generateText({
+      const { text: summary, usage: summaryUsage } = await boundedGeneration({
         model: modelFor(summarizer.provider, summarizer.apiKey, summarizer.modelId),
         system: 'You are Atlas, a project lead. Write the final council decision. Use these exact headings: Recommendation, Remaining dissent, Next action, Evidence that would change this decision. Do not invent consensus or hide disagreement. Keep it under 220 words.',
         prompt: buildCouncilDecisionPrompt(question, replies, crossExamination),
         temperature: 0.2,
-        maxTokens: 400,
-      });
-      return NextResponse.json({ rounds: { independent: replies, crossExamination }, replies, failures, summary, summaryUsage, summarizer: summarizerIdentity });
+        maxOutputTokens: 400,
+      }, request.signal);
+      finish({ rounds: { independent: replies, crossExamination }, replies, failures, summary, summaryUsage, summarizer: summarizerIdentity });
     } catch (error) {
       console.error('Council summary failed:', error.message);
-      return NextResponse.json({
+      finish({
         rounds: { independent: replies, crossExamination },
         replies,
         failures,
@@ -128,6 +147,14 @@ export async function POST(request) {
         summarizer: summarizerIdentity,
       });
     }
+        } catch {
+          emit({ type: 'error', error: 'The council connection failed. Completed replies are preserved.' });
+        } finally {
+          try { controller.close(); } catch {}
+        }
+      },
+    });
+    return new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' } });
   } catch (error) {
     console.error('Council round failed:', error.message);
     return NextResponse.json({ error: error.message || 'The council round could not be completed.' }, { status: 500 });

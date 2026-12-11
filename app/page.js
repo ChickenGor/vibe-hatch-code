@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import Editor from '@monaco-editor/react';
+import { buildStructuredHandoff } from '../lib/build-handoff';
 
 const SvgIcon = ({ name, className = "w-3.5 h-3.5 inline-block shrink-0" }) => {
   switch (name) {
@@ -675,14 +676,15 @@ export default function VibeHatchWizard() {
   }, []);
 
   useEffect(() => {
-    const savedDecisions = localStorage.getItem('vibe_hatch_studio_decisions');
-    if (!savedDecisions) return;
+    const savedDecisions = localStorage.getItem(`vibe_hatch_decisions_${encodeURIComponent(activeFolder)}`);
+    if (!savedDecisions) { setDecisions([]); return; }
     try {
-      setDecisions(JSON.parse(savedDecisions));
+      const parsed = JSON.parse(savedDecisions);
+      setDecisions(Array.isArray(parsed) ? parsed : []);
     } catch {
-      localStorage.removeItem('vibe_hatch_studio_decisions');
+      setDecisions([]);
     }
-  }, []);
+  }, [activeFolder]);
 
   const activeAgent = STUDIO_AGENTS.find((agent) => agent.id === activeAgentId) || STUDIO_AGENTS[0];
   // Live-fetched provider models when available; built-in presets are only a fallback.
@@ -712,7 +714,7 @@ export default function VibeHatchWizard() {
     };
     setDecisions((current) => {
       const updated = [nextDecision, ...current].slice(0, 8);
-      localStorage.setItem('vibe_hatch_studio_decisions', JSON.stringify(updated));
+      localStorage.setItem(`vibe_hatch_decisions_${encodeURIComponent(activeFolder)}`, JSON.stringify(updated));
       return updated;
     });
     setIsPreviewOpen(true);
@@ -894,6 +896,7 @@ export default function VibeHatchWizard() {
     const projectName = name?.trim();
     if (!projectName || projectName === activeFolder || folders.includes(projectName)) return;
     const previousName = activeFolder;
+    localStorage.setItem(`vibe_hatch_decisions_${encodeURIComponent(projectName)}`, JSON.stringify(decisions));
     setFolders((current) => current.map((folder) => folder === previousName ? projectName : folder));
     setFolderChats((current) => ({ ...current, [projectName]: current[previousName], [previousName]: undefined }));
     setFolderVersions((current) => ({ ...current, [projectName]: current[previousName], [previousName]: undefined }));
@@ -1065,14 +1068,38 @@ export default function VibeHatchWizard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question, participants, context: conversation }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Council round failed.');
+      if (!response.ok) {
+        const failure = await response.json();
+        throw new Error(failure.error || 'Council round failed.');
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let data = null;
+      const acceptEvent = (line) => {
+        if (!line.trim()) return;
+        const event = JSON.parse(line);
+        if (event.type === 'reply') {
+          const reply = event.reply;
+          setConversation((current) => [...current, { role: 'assistant', agentId: reply.roleId, provider: reply.provider, modelId: reply.modelId, councilRound: event.round, content: reply.content }]);
+        }
+        if (event.type === 'complete') data = event.data;
+        if (event.type === 'error') throw new Error(event.error);
+      };
+      while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value, { stream: !done });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        lines.forEach(acceptEvent);
+        if (done) break;
+      }
+      acceptEvent(buffer);
+      if (!data) throw new Error('Council connection ended early. Completed replies are preserved.');
+      if (data.error) throw new Error(data.error);
       const independentReplies = data.rounds?.independent || data.replies || [];
       const crossExaminationReplies = data.rounds?.crossExamination || [];
-      const councilMessages = [
-        ...independentReplies.map((reply) => ({ role: 'assistant', agentId: reply.roleId, provider: reply.provider, modelId: reply.modelId, councilRound: 'initial', content: reply.content })),
-        ...crossExaminationReplies.map((reply) => ({ role: 'assistant', agentId: reply.roleId, provider: reply.provider, modelId: reply.modelId, councilRound: 'cross', content: reply.content })),
-      ];
+      const councilMessages = [];
       if (data.summary) {
         const summarizer = data.summarizer || {};
         councilMessages.push({ role: 'assistant', agentId: summarizer.roleId || 'atlas', provider: summarizer.provider || roleAssignments.atlas?.provider, modelId: summarizer.modelId || roleAssignments.atlas?.modelId, isSummary: true, content: data.summary });
@@ -1089,7 +1116,6 @@ export default function VibeHatchWizard() {
     } catch (error) {
       setErrorMessage(error.message);
       setChatInput(question);
-      setConversation((current) => current.filter((message) => message !== founderMessage));
     } finally {
       setIsCouncilLoading(false);
     }
@@ -1312,7 +1338,7 @@ export default function VibeHatchWizard() {
 
   const copyOpenCodeHandoff = async () => {
     try {
-      await navigator.clipboard.writeText(buildOpenCodeHandoff());
+      await navigator.clipboard.writeText(buildStructuredHandoff(activeFolder, decisions, conversation));
       setHandoffCopied(true);
       setTimeout(() => setHandoffCopied(false), 2000);
     } catch {
@@ -1321,7 +1347,7 @@ export default function VibeHatchWizard() {
   };
 
   const downloadOpenCodeHandoff = () => {
-    const blob = new Blob([buildOpenCodeHandoff()], { type: 'text/markdown;charset=utf-8;' });
+    const blob = new Blob([buildStructuredHandoff(activeFolder, decisions, conversation)], { type: 'text/markdown;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -1709,7 +1735,7 @@ export default function VibeHatchWizard() {
               <div className="flex items-center justify-between rounded-xl border px-3 py-2 text-[10px]" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--input-bg)' }}>
                 <span className="text-[var(--text-muted)]">Ask the whole council for independent views, cross-examination, and one decision.</span>
                 <button type="button" onClick={hasConnectedRole ? handleCouncilRound : () => { setSettingsView('connection'); setIsModalOpen(true); }} disabled={hasConnectedRole && (!chatInput.trim() || isCouncilLoading)} className="ml-3 shrink-0 rounded-lg bg-emerald-500 px-2.5 py-1.5 font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer">
-                  {isCouncilLoading ? 'Consulting…' : hasConnectedRole ? 'Ask council' : 'Connect a provider'}
+                  {isCouncilLoading ? 'Consulting…' : hasConnectedRole ? `Ask council · up to ${2 * STUDIO_AGENTS.filter((agent) => roleAssignments[agent.id]?.provider === 'ollama' || customKeys[roleAssignments[agent.id]?.provider]).length + 1} requests` : 'Connect a provider'}
                 </button>
               </div>
 
