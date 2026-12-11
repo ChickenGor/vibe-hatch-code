@@ -525,6 +525,13 @@ const PROVIDER_LABELS = {
   ollama: 'Ollama (Local)',
 };
 
+const DECISION_STARTERS = [
+  { label: 'Stress-test my idea', prompt: 'Stress-test this product idea. What assumptions are weakest, and what should I validate first?' },
+  { label: 'Choose between two stacks', prompt: 'Help me choose between two technical approaches. Compare cost, speed, risk, and future maintenance.' },
+  { label: 'Cut my MVP scope', prompt: 'Help me cut this idea into a focused MVP. What should be deliberately left out of version one?' },
+  { label: 'What could go wrong?', prompt: 'What could go wrong with this plan? Challenge its assumptions, risks, and edge cases.' },
+];
+
 const agentInstruction = (agent) => {
   if (!agent) return '';
   return `You are ${agent.name}, the ${agent.role} in an AI product team. ${agent.summary} Speak from this role, refer to concrete trade-offs, and end with the single most useful next question or action. You are one participant in a project room; do not claim to have completed work you have not done.`;
@@ -683,6 +690,10 @@ export default function VibeHatchWizard() {
   const activeRoleAssignment = roleAssignments[activeAgent.id] || { provider, modelId };
   const activeRoleProvider = activeRoleAssignment.provider || provider;
   const activeRoleModelId = activeRoleAssignment.modelId || modelId;
+  const hasConnectedRole = STUDIO_AGENTS.some((agent) => {
+    const assignment = roleAssignments[agent.id];
+    return assignment?.provider === 'ollama' || Boolean(customKeys[assignment?.provider]);
+  });
   const getRoleModelLabel = (agentId) => {
     const assignment = roleAssignments[agentId];
     const model = effectiveModels(assignment?.provider).find((item) => item.id === assignment?.modelId);
@@ -1056,7 +1067,12 @@ export default function VibeHatchWizard() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Council round failed.');
-      const councilMessages = data.replies.map((reply) => ({ role: 'assistant', agentId: reply.roleId, provider: reply.provider, modelId: reply.modelId, content: reply.content }));
+      const independentReplies = data.rounds?.independent || data.replies || [];
+      const crossExaminationReplies = data.rounds?.crossExamination || [];
+      const councilMessages = [
+        ...independentReplies.map((reply) => ({ role: 'assistant', agentId: reply.roleId, provider: reply.provider, modelId: reply.modelId, councilRound: 'initial', content: reply.content })),
+        ...crossExaminationReplies.map((reply) => ({ role: 'assistant', agentId: reply.roleId, provider: reply.provider, modelId: reply.modelId, councilRound: 'cross', content: reply.content })),
+      ];
       if (data.summary) {
         const summarizer = data.summarizer || {};
         councilMessages.push({ role: 'assistant', agentId: summarizer.roleId || 'atlas', provider: summarizer.provider || roleAssignments.atlas?.provider, modelId: summarizer.modelId || roleAssignments.atlas?.modelId, isSummary: true, content: data.summary });
@@ -1691,11 +1707,17 @@ export default function VibeHatchWizard() {
               </div>
 
               <div className="flex items-center justify-between rounded-xl border px-3 py-2 text-[10px]" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--input-bg)' }}>
-                <span className="text-[var(--text-muted)]">Council round uses every connected role. Each model responds independently, then Atlas summarizes.</span>
-                <button type="button" onClick={handleCouncilRound} disabled={!chatInput.trim() || isCouncilLoading} className="ml-3 shrink-0 rounded-lg bg-emerald-500 px-2.5 py-1.5 font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer">
-                  {isCouncilLoading ? 'Consulting…' : 'Ask council'}
+                <span className="text-[var(--text-muted)]">Ask the whole council for independent views, cross-examination, and one decision.</span>
+                <button type="button" onClick={hasConnectedRole ? handleCouncilRound : () => { setSettingsView('connection'); setIsModalOpen(true); }} disabled={hasConnectedRole && (!chatInput.trim() || isCouncilLoading)} className="ml-3 shrink-0 rounded-lg bg-emerald-500 px-2.5 py-1.5 font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer">
+                  {isCouncilLoading ? 'Consulting…' : hasConnectedRole ? 'Ask council' : 'Connect a provider'}
                 </button>
               </div>
+
+              {!hasConnectedRole && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-200">
+                  <span className="font-semibold">First step:</span> connect a provider key, then assign its model to a team role. Your key stays in this browser.
+                </div>
+              )}
 
               {/* Centered chat bar */}
               {lastResponseTokens !== null && (
@@ -1767,14 +1789,13 @@ export default function VibeHatchWizard() {
 
               {/* Action Suggestion Pills */}
               <div className="flex flex-wrap gap-2 pt-1">
-                {(STARTER_BLUEPRINTS[intentMode] || []).map((bp) => (
+                {DECISION_STARTERS.map((bp) => (
                   <button
                     key={bp.label}
-                    onClick={() => handleSendMessage(null, bp.prompt)}
+                    onClick={() => setChatInput(bp.prompt)}
                     className="h-8 px-3.5 rounded-lg border text-[10px] transition-all duration-150 cursor-pointer flex items-center gap-1.5 hover:border-emerald-500/30 hover:bg-emerald-500/5 hover:text-emerald-400"
                     style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}
                   >
-                    <SvgIcon name={bp.icon} className="w-3.5 h-3.5 shrink-0" />
                     <span>{bp.label}</span>
                   </button>
                 ))}
@@ -1831,8 +1852,14 @@ export default function VibeHatchWizard() {
                               : 'bg-slate-100/90 text-slate-900 border-slate-300')
                       }`}
                     >
-                      {messageAgent && <div className="mb-1 flex items-center gap-1.5 text-[9px] font-bold text-emerald-400"><span>{messageAgent.name}{msg.isSummary ? ' · Council summary' : ''}</span><span className="font-mono font-normal text-[var(--text-dim)]">{msg.provider} · {msg.modelId}</span></div>}
+                      {messageAgent && <div className="mb-1 flex items-center gap-1.5 text-[9px] font-bold text-emerald-400"><span>{messageAgent.name}{msg.isSummary ? ' · Council decision' : msg.councilRound === 'cross' ? ' · Cross-examination' : msg.councilRound === 'initial' ? ' · Initial view' : ''}</span><span className="font-mono font-normal text-[var(--text-dim)]">{msg.provider} · {msg.modelId}</span></div>}
                       {msg.content.replace('[READY_TO_HATCH]', '')}
+                      {msg.isSummary && (
+                        <div className="mt-3 flex flex-wrap gap-2 border-t pt-2" style={{ borderColor: 'var(--input-border)' }}>
+                          <button type="button" onClick={recordDecision} className="rounded-md bg-emerald-500 px-2 py-1 text-[9px] font-bold text-slate-950 transition hover:brightness-105 cursor-pointer">Record decision</button>
+                          <button type="button" onClick={() => setIsPreviewOpen(true)} className="rounded-md border px-2 py-1 text-[9px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer" style={{ borderColor: 'var(--input-border)' }}>Open build handoff</button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -1852,6 +1879,23 @@ export default function VibeHatchWizard() {
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce"></span>
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce [animation-delay:0.2s]"></span>
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce [animation-delay:0.4s]"></span>
+                    </div>
+                  </div>
+                )}
+                {isCouncilLoading && (
+                  <div className="rounded-xl border p-3 animate-pulse" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
+                    <div className="mb-2 flex items-center justify-between text-[10px] font-semibold text-emerald-300"><span>Council is discussing your question</span><span className="font-mono text-[9px] text-[var(--text-dim)]">2 rounds + decision</span></div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {STUDIO_AGENTS.filter((agent) => {
+                        const assignment = roleAssignments[agent.id];
+                        return assignment?.provider === 'ollama' || Boolean(customKeys[assignment?.provider]);
+                      }).map((agent) => (
+                        <div key={agent.id} className="flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[10px]" style={{ borderColor: 'var(--input-border)' }}>
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(175,234,147,0.8)]" />
+                          <span className="font-semibold text-[var(--text-main)]">{agent.name}</span>
+                          <span className="ml-auto text-[9px] text-[var(--text-dim)]">reviewing</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -1912,7 +1956,7 @@ export default function VibeHatchWizard() {
                   </div>
                 </div>
 
-                <div className="flex gap-2">
+                {decisions.length > 0 && <div className="flex gap-2">
                   <button
                     onClick={handleHatchPrompt}
                     disabled={isCompiling}
@@ -1942,7 +1986,7 @@ export default function VibeHatchWizard() {
                   >
                     {isPreviewOpen ? 'Hide Preview' : 'Show Preview'}
                   </button>
-                </div>
+                </div>}
               </div>
 
             </div>
@@ -2003,14 +2047,16 @@ export default function VibeHatchWizard() {
                     <div className="text-[8px] text-[var(--text-dim)] pl-2.5 mt-0.5">{sec.desc}</div>
                   </div>
                 ))}
-                <div className="pt-2 space-y-1.5">
-                  <button onClick={copyOpenCodeHandoff} className="w-full rounded-lg bg-emerald-500 px-3 py-2 text-[10px] font-bold text-slate-950 hover:brightness-105 transition cursor-pointer">
-                    {handoffCopied ? 'Copied for OpenCode ✓' : 'Copy task for OpenCode'}
-                  </button>
-                  <button onClick={downloadOpenCodeHandoff} className="w-full rounded-lg border px-3 py-2 text-[10px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] transition cursor-pointer" style={{ borderColor: 'var(--input-border)' }}>
-                    Download task (.md)
-                  </button>
-                </div>
+                {decisions.length > 0 && (
+                  <div className="pt-2 space-y-1.5">
+                    <button onClick={copyOpenCodeHandoff} className="w-full rounded-lg bg-emerald-500 px-3 py-2 text-[10px] font-bold text-slate-950 hover:brightness-105 transition cursor-pointer">
+                      {handoffCopied ? 'Copied for OpenCode ✓' : 'Copy task for OpenCode'}
+                    </button>
+                    <button onClick={downloadOpenCodeHandoff} className="w-full rounded-lg border px-3 py-2 text-[10px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] transition cursor-pointer" style={{ borderColor: 'var(--input-border)' }}>
+                      Download task (.md)
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ) : (

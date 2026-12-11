@@ -9,7 +9,7 @@ import { createMistral } from '@ai-sdk/mistral';
 import { togetherai } from '@ai-sdk/togetherai';
 import { createMoonshotAI } from '@ai-sdk/moonshotai';
 import { createXai } from '@ai-sdk/xai';
-import { validateCouncilRequest, buildCouncilContext } from '../../../lib/council-validation';
+import { validateCouncilRequest, buildCouncilContext, buildCrossExaminationPrompt, buildCouncilDecisionPrompt } from '../../../lib/council-validation';
 
 function modelFor(provider, apiKey, modelId) {
   switch (provider) {
@@ -42,10 +42,10 @@ export async function POST(request) {
     const settled = await Promise.allSettled(validParticipants.map(async (participant) => {
       const { text, usage } = await generateText({
         model: modelFor(participant.provider, participant.apiKey, participant.modelId),
-        system: `You are ${participant.role.name}, the ${participant.role.title} in a software product council. Your job is to ${participant.role.focus}. Be concise and concrete. State your position, the most important trade-off, and one recommended next action.`,
+        system: `You are ${participant.role.name}, the ${participant.role.title} in a software product council. Your job is to ${participant.role.focus}. This is round 1: form an independent view before seeing the other roles. Be concise and concrete. State your position, the most important trade-off, and one recommended next action.`,
         prompt: `Project context:\n${recentContext || 'No earlier context.'}\n\nFounder question:\n${question.trim()}`,
         temperature: 0.35,
-        maxTokens: 500,
+        maxTokens: 350,
       });
       return { roleId: participant.roleId, name: participant.role.name, provider: participant.provider, modelId: participant.modelId, content: text, usage };
     }));
@@ -76,6 +76,30 @@ export async function POST(request) {
       );
     }
 
+    const crossExaminationSettled = await Promise.allSettled(replies.map(async (reply) => {
+      const participant = validParticipants.find((candidate) => candidate.roleId === reply.roleId);
+      const { text, usage } = await generateText({
+        model: modelFor(participant.provider, participant.apiKey, participant.modelId),
+        system: `You are ${participant.role.name}, the ${participant.role.title} in a software product council. This is round 2: cross-examination. Read the other initial views. Name the strongest point you disagree with, explain why, and say whether your position changed. Do not agree politely without a reason. If there is no material disagreement, say exactly why. End with the one fact or experiment that would settle the remaining question.`,
+        prompt: buildCrossExaminationPrompt(question, replies),
+        temperature: 0.3,
+        maxTokens: 280,
+      });
+      return { roleId: participant.roleId, name: participant.role.name, provider: participant.provider, modelId: participant.modelId, content: text, usage };
+    }));
+
+    const crossExamination = [];
+    crossExaminationSettled.forEach((result, index) => {
+      const reply = replies[index];
+      if (result.status === 'fulfilled') {
+        crossExamination.push(result.value);
+      } else {
+        const message = result.reason?.message || 'This role could not complete cross-examination.';
+        console.error(`Council cross-examination ${reply.name} failed:`, message);
+        failures.push({ roleId: reply.roleId, name: reply.name, provider: reply.provider, modelId: reply.modelId, error: String(message).slice(0, 300), round: 'cross-examination' });
+      }
+    });
+
     const summarizerRoleId = replies.some((reply) => reply.roleId === 'atlas') ? 'atlas' : replies[0].roleId;
     const summarizer = validParticipants.find((participant) => participant.roleId === summarizerRoleId);
     const summarizerIdentity = {
@@ -87,15 +111,16 @@ export async function POST(request) {
     try {
       const { text: summary, usage: summaryUsage } = await generateText({
         model: modelFor(summarizer.provider, summarizer.apiKey, summarizer.modelId),
-        system: 'You are Atlas, a project lead. Synthesize the council responses into: Recommendation, Disagreement, and Next action. Do not invent consensus. Keep it under 180 words.',
-        prompt: `Founder question: ${question.trim()}\n\nCouncil responses:\n${replies.map((reply) => `${reply.name}: ${reply.content}`).join('\n\n')}`,
+        system: 'You are Atlas, a project lead. Write the final council decision. Use these exact headings: Recommendation, Remaining dissent, Next action, Evidence that would change this decision. Do not invent consensus or hide disagreement. Keep it under 220 words.',
+        prompt: buildCouncilDecisionPrompt(question, replies, crossExamination),
         temperature: 0.2,
         maxTokens: 400,
       });
-      return NextResponse.json({ replies, failures, summary, summaryUsage, summarizer: summarizerIdentity });
+      return NextResponse.json({ rounds: { independent: replies, crossExamination }, replies, failures, summary, summaryUsage, summarizer: summarizerIdentity });
     } catch (error) {
       console.error('Council summary failed:', error.message);
       return NextResponse.json({
+        rounds: { independent: replies, crossExamination },
         replies,
         failures,
         summary: null,

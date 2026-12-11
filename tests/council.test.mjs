@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCouncilRequest, buildCouncilContext } from '../lib/council-validation.js';
+import { validateCouncilRequest, buildCouncilContext, buildCrossExaminationPrompt, buildCouncilDecisionPrompt } from '../lib/council-validation.js';
 
 const openRouterParticipant = (overrides = {}) => ({
   roleId: 'mira',
@@ -97,4 +97,25 @@ test('buildCouncilContext labels founders and tolerates malformed messages', () 
   ]);
   assert.ok(context.includes('Founder: Hello'));
   assert.ok(context.includes('Team: Hi'));
+});
+
+test('cross-examination prompt shares all independent positions', () => {
+  const prompt = buildCrossExaminationPrompt('Which MVP should we ship?', [
+    { name: 'Mira', content: 'Focus on the onboarding flow.' },
+    { name: 'Kai', content: 'Start with the data model.' },
+  ]);
+  assert.ok(prompt.includes('Which MVP should we ship?'));
+  assert.ok(prompt.includes("Mira's initial view"));
+  assert.ok(prompt.includes('Start with the data model.'));
+});
+
+test('final decision prompt includes both discussion rounds', () => {
+  const prompt = buildCouncilDecisionPrompt(
+    'Should we build this?',
+    [{ name: 'Atlas', content: 'Yes, if scope stays narrow.' }],
+    [{ name: 'Noor', content: 'No, unless retention is proven.' }],
+  );
+  assert.ok(prompt.includes('Round 1 — initial views'));
+  assert.ok(prompt.includes('Round 2 — cross-examination'));
+  assert.ok(prompt.includes('retention is proven'));
 });
