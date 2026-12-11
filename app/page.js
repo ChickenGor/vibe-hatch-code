@@ -2498,7 +2498,12 @@ export default function VibeHatchWizard() {
 
             <div className="mb-5 flex w-fit gap-1 rounded-xl border p-1" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
               <button type="button" onClick={() => setSettingsView('connection')} className={`rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${settingsView === 'connection' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>1. Connections</button>
-              <button type="button" onClick={() => setSettingsView('team')} className={`rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${settingsView === 'team' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>2. Team roles</button>
+              <button type="button" onClick={() => {
+                setSettingsView('team');
+                Object.keys(customKeys).forEach((providerId) => {
+                  if (!liveModels[providerId]?.length) fetchLiveModels(providerId);
+                });
+              }} className={`rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${settingsView === 'team' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>2. Team roles</button>
             </div>
 
             <div className={`${settingsView === 'connection' ? 'grid' : 'hidden'} grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 p-1.5 rounded-xl border mb-4`} style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
@@ -2542,12 +2547,13 @@ export default function VibeHatchWizard() {
             <div className={`${settingsView === 'team' ? 'block' : 'hidden'} mb-4 rounded-xl border p-4 space-y-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
               <div className="flex items-center justify-between">
                 <span className="font-mono text-xs uppercase tracking-wider font-bold text-emerald-400">Team assignments</span>
-                <span className="text-xs text-[var(--text-dim)]">Reuse a model across roles — type any model ID</span>
+                <span className="text-xs text-[var(--text-dim)]">Choose a live model, or use a custom ID</span>
               </div>
               {STUDIO_AGENTS.map((agent) => {
                 const assignment = roleAssignments[agent.id];
                 const assignedModels = effectiveModels(assignment.provider);
                 const isConnected = assignment.provider === 'ollama' || Boolean(customKeys[assignment.provider]);
+                const hasKnownModel = assignedModels.some((model) => model.id === assignment.modelId);
                 return (
                   <div key={agent.id} className="grid grid-cols-[1fr_130px_200px] md:grid-cols-[1fr_180px_300px] gap-2 items-center text-sm">
                     <span className="truncate font-semibold text-[var(--text-main)]">{agent.name}<span className="ml-1 font-normal text-[var(--text-dim)]">{isConnected ? '' : '• needs key'}</span></span>
@@ -2563,23 +2569,37 @@ export default function VibeHatchWizard() {
                     }} className="rounded-md border px-2 py-2 bg-[var(--input-bg)] border-[var(--input-border)] text-sm text-[var(--text-main)] cursor-pointer">
                       {Object.keys(PROVIDER_MODELS).map((providerId) => <option key={providerId} value={providerId}>{providerId}</option>)}
                     </select>
-                    <span className="relative block">
-                      <input
-                        list={`models-for-${agent.id}`}
-                        value={assignment.modelId}
-                        onChange={(e) => setRoleAssignments((current) => {
-                          const updated = { ...current, [agent.id]: { ...current[agent.id], modelId: e.target.value } };
-                          localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
-                          return updated;
-                        })}
-                        placeholder="Type or pick a model ID"
-                        aria-label={`${agent.name} model ID`}
-                        className="w-full rounded-md border px-2 py-2 bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--text-main)] font-mono text-sm"
-                      />
-                      <datalist id={`models-for-${agent.id}`}>
+                    <div className="min-w-0">
+                      <select
+                        value={hasKnownModel ? assignment.modelId : '__custom__'}
+                        onChange={(e) => {
+                          if (e.target.value === '__custom__') return;
+                          setRoleAssignments((current) => {
+                            const updated = { ...current, [agent.id]: { ...current[agent.id], modelId: e.target.value } };
+                            localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
+                            return updated;
+                          });
+                        }}
+                        aria-label={`${agent.name} model`}
+                        className="w-full rounded-md border px-2 py-2 bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--text-main)] font-mono text-sm cursor-pointer"
+                      >
                         {assignedModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
-                      </datalist>
-                    </span>
+                        <option value="__custom__">Custom model ID…</option>
+                      </select>
+                      {!hasKnownModel && (
+                        <input
+                          value={assignment.modelId}
+                          onChange={(e) => setRoleAssignments((current) => {
+                            const updated = { ...current, [agent.id]: { ...current[agent.id], modelId: e.target.value } };
+                            localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
+                            return updated;
+                          })}
+                          placeholder="Enter model ID"
+                          aria-label={`${agent.name} custom model ID`}
+                          className="mt-2 w-full rounded-md border px-2 py-2 bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--text-main)] font-mono text-sm"
+                        />
+                      )}
+                    </div>
                   </div>
                 );
               })}
