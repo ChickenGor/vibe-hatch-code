@@ -711,6 +711,10 @@ export default function VibeHatchWizard() {
   const [newTaskOwner, setNewTaskOwner] = useState('kai');
   const [decisionModalOpen, setDecisionModalOpen] = useState(false);
   const [decisionTitle, setDecisionTitle] = useState('');
+  const [quickProvider, setQuickProvider] = useState('google');
+  const [quickKey, setQuickKey] = useState('');
+  const [quickError, setQuickError] = useState('');
+  const [isQuickConnecting, setIsQuickConnecting] = useState(false);
 
   // Plan detail uses the existing document viewer tabs
   const [activePreviewTab, setActivePreviewTab] = useState('spec');
@@ -722,6 +726,8 @@ export default function VibeHatchWizard() {
 
   const [lastResponseTokens, setLastResponseTokens] = useState(null);
   const messagesEndRef = useRef(null);
+  const composerInputRef = useRef(null);
+  const wasConnectedRef = useRef(false);
   const activeFolderRef = useRef(activeFolder);
 
   // Determine local greeting
@@ -805,6 +811,13 @@ export default function VibeHatchWizard() {
     const assignment = roleAssignments[agent.id];
     return assignment?.provider === 'ollama' || Boolean(customKeys[assignment?.provider]);
   }).length;
+
+  useEffect(() => {
+    if (!wasConnectedRef.current && connectedRoleCount > 0) {
+      composerInputRef.current?.focus();
+    }
+    wasConnectedRef.current = connectedRoleCount > 0;
+  }, [connectedRoleCount]);
   const getRoleModelLabel = (agentId) => {
     const assignment = roleAssignments[agentId];
     const model = effectiveModels(assignment?.provider).find((item) => item.id === assignment?.modelId);
@@ -925,6 +938,10 @@ export default function VibeHatchWizard() {
 
     const savedProvider = localStorage.getItem('vibe_hatch_provider') || 'google';
     setProvider(savedProvider);
+    if (PROVIDER_LABELS[savedProvider]) {
+      setQuickProvider(savedProvider);
+      setQuickKey(loadedKeys[savedProvider] || '');
+    }
     
     const savedModelId = localStorage.getItem('vibe_hatch_model_id') || 'gemini-3.6-flash';
     setModelId(savedModelId);
@@ -1113,6 +1130,15 @@ export default function VibeHatchWizard() {
     }
   };
 
+  const assignProviderToAllRoles = (providerId, nextModelId) => {
+    const assignments = Object.fromEntries(
+      STUDIO_AGENTS.map((agent) => [agent.id, { provider: providerId, modelId: nextModelId }])
+    );
+    setRoleAssignments(assignments);
+    localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(assignments));
+    setActiveAgentId('atlas');
+  };
+
   const handleSaveKey = (e) => {
     e.preventDefault();
     const trimmedInput = tempKeyInput.trim();
@@ -1130,8 +1156,62 @@ export default function VibeHatchWizard() {
     localStorage.setItem('vibe_hatch_model_id', modelId);
 
     setCustomKeys(updatedKeys);
-    if (trimmedInput) fetchLiveModels(provider, trimmedInput);
+    if (trimmedInput || provider === 'ollama') {
+      if (connectedRoleCount === 0) {
+        const nextModel = modelId || effectiveModels(provider)[0]?.id || '';
+        if (nextModel) assignProviderToAllRoles(provider, nextModel);
+      }
+      if (trimmedInput) fetchLiveModels(provider, trimmedInput);
+    }
     setIsModalOpen(false);
+  };
+
+  const handleQuickConnect = async (event) => {
+    event.preventDefault();
+    if (isQuickConnecting) return;
+    const targetProvider = quickProvider;
+    const key = quickKey.trim();
+    if (targetProvider !== 'ollama' && !key) {
+      setQuickError('Paste your API key to continue.');
+      return;
+    }
+
+    setQuickError('');
+    setIsQuickConnecting(true);
+    try {
+      const updatedKeys = { ...customKeys };
+      if (key) {
+        updatedKeys[targetProvider] = key;
+        localStorage.setItem(`vibe_hatch_key_${targetProvider}`, key);
+      } else {
+        delete updatedKeys[targetProvider];
+        localStorage.removeItem(`vibe_hatch_key_${targetProvider}`);
+      }
+
+      setCustomKeys(updatedKeys);
+      setProvider(targetProvider);
+      setTempKeyInput(key);
+
+      const models = await fetchLiveModels(targetProvider, key || '');
+      const fallbackModels = liveModels[targetProvider]?.length
+        ? liveModels[targetProvider]
+        : (PROVIDER_MODELS[targetProvider] || []);
+      const chosenModel = models?.[0]?.id || fallbackModels[0]?.id || '';
+      if (!chosenModel) {
+        throw new Error('No model is available for this provider. Open AI setup to choose one manually.');
+      }
+
+      setModelId(chosenModel);
+      localStorage.setItem('vibe_hatch_provider', targetProvider);
+      localStorage.setItem('vibe_hatch_model_id', chosenModel);
+      assignProviderToAllRoles(targetProvider, chosenModel);
+      setErrorMessage('');
+      setQuickKey('');
+    } catch (error) {
+      setQuickError(error.message || 'Could not connect this provider.');
+    } finally {
+      setIsQuickConnecting(false);
+    }
   };
 
   // Heuristic tracker status
@@ -1422,7 +1502,7 @@ export default function VibeHatchWizard() {
     return { compiled: compiledTokens, saved, dollars };
   };
 
-  const getApiKeyLink = () => {
+  const getApiKeyLink = (targetProvider = provider) => {
     const links = {
       google: "https://aistudio.google.com/app/apikey",
       anthropic: "https://console.anthropic.com/settings/keys",
@@ -1437,7 +1517,15 @@ export default function VibeHatchWizard() {
       openrouter: "https://openrouter.ai/settings/keys",
       ollama: "https://ollama.com"
     };
-    return links[provider] || "#";
+    return links[targetProvider] || "#";
+  };
+
+  const getKeyPlaceholder = (targetProvider) => {
+    if (targetProvider === 'ollama') return 'No key needed (localhost)';
+    if (targetProvider === 'google') return 'Paste key (e.g., AIzaSy...)';
+    if (targetProvider === 'anthropic') return 'Paste key (e.g., sk-ant-...)';
+    if (targetProvider === 'openrouter') return 'Paste key (e.g., sk-or-v1-...)';
+    return 'Paste key (e.g., sk-...)';
   };
 
   const currentPromptContent = versions[currentVersionIdx] || '';
@@ -1545,6 +1633,7 @@ export default function VibeHatchWizard() {
     .filter((item) => workFilter === 'all' || item.bucket === workFilter)
     .sort((a, b) => bucketOrder[a.bucket] - bucketOrder[b.bucket] || b.order - a.order);
   const needsYouCount = workItems.filter((item) => item.bucket === 'needs-you').length;
+  const isFreshWork = activeView === 'work' && isChatFresh && workItems.length === 0;
 
   const selectedDecision = selectedWorkItem?.type === 'decision'
     ? decisions.find((decision) => decision.id === selectedWorkItem.id)
@@ -1564,7 +1653,10 @@ export default function VibeHatchWizard() {
             <button
               key={bp.label}
               type="button"
-              onClick={() => setChatInput(bp.prompt)}
+              onClick={() => {
+                setChatInput(bp.prompt);
+                window.requestAnimationFrame(() => composerInputRef.current?.focus());
+              }}
               className="rounded-lg border border-[var(--input-border)] bg-[var(--choice-bg)] px-3 py-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:border-[var(--text-dim)] hover:text-[var(--text-main)]"
             >
               {bp.label}
@@ -1589,8 +1681,12 @@ export default function VibeHatchWizard() {
               <span className="ml-2 [overflow-wrap:anywhere]">{getRoleModelLabel(activeAgent.id)}</span>
             </div>
           </div>
+          <span className={`rounded-full px-2 py-0.5 text-[11px] ${connectedRoleCount ? 'bg-[var(--tone-success-bg)] text-[var(--tone-success-fg)]' : 'bg-[var(--tone-warning-bg)] text-[var(--tone-warning-fg)]'}`}>
+            {connectedRoleCount ? `${connectedRoleCount} of 4 roles ready` : 'No roles connected'}
+          </span>
         </div>
         <textarea
+          ref={composerInputRef}
           aria-label="Discussion message"
           rows={2}
           className="block w-full resize-none bg-transparent text-[15px] leading-relaxed text-[var(--text-main)] outline-none placeholder:text-[var(--text-dim)] md:text-[14px]"
@@ -1666,6 +1762,101 @@ export default function VibeHatchWizard() {
     </div>
   );
 
+  const renderQuickConnect = () => (
+    <div className="mx-auto w-full max-w-3xl rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)] p-5 md:p-6">
+      <div className="flex items-center gap-2 text-[12px] font-medium text-[var(--text-muted)]">
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-text)]" />
+        <span>Quick start</span>
+      </div>
+      <h2 className="mt-2 text-2xl font-semibold tracking-tight md:text-3xl">
+        Connect one AI provider to start
+      </h2>
+      <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[var(--text-muted)]">
+        Add one key. We’ll assign that model to all four roles so you can ask your first question right away. Keys stay in this browser and are only sent for requests you start.
+      </p>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {STUDIO_AGENTS.map((agent) => (
+          <span key={agent.id} className="inline-flex items-center gap-2 rounded-lg border border-[var(--glass-border)] bg-[var(--choice-bg)] px-2.5 py-1.5 text-[12px]">
+            <AgentAvatar agentId={agent.id} size={22} />
+            <span className="font-medium" data-agent={agent.id} style={{ color: 'var(--agent-fg)' }}>{agent.name}</span>
+            <span className="text-[var(--text-muted)]">{agent.role}</span>
+          </span>
+        ))}
+      </div>
+
+      <form onSubmit={handleQuickConnect} className="mt-5 space-y-4">
+        <div className="grid gap-3 md:grid-cols-[210px_minmax(0,1fr)]">
+          <label className="space-y-1.5">
+            <span className="block text-[12px] font-medium text-[var(--text-main)]">Provider</span>
+            <select
+              aria-label="Provider"
+              value={quickProvider}
+              onChange={(event) => {
+                const nextProvider = event.target.value;
+                setQuickProvider(nextProvider);
+                setQuickKey(customKeys[nextProvider] || '');
+                setQuickError('');
+              }}
+              className="liquid-input text-[13px]"
+            >
+              {Object.entries(PROVIDER_LABELS).map(([id, label]) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5">
+            <span className="block text-[12px] font-medium text-[var(--text-main)]">API key</span>
+            <input
+              type={quickProvider === 'ollama' ? 'text' : 'password'}
+              disabled={quickProvider === 'ollama'}
+              aria-label="API key"
+              value={quickProvider === 'ollama' ? '' : quickKey}
+              onChange={(event) => setQuickKey(event.target.value)}
+              placeholder={getKeyPlaceholder(quickProvider)}
+              className="liquid-input font-mono text-[12px] disabled:opacity-60"
+            />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[12px]">
+            {quickProvider !== 'ollama' ? (
+              <a
+                href={getApiKeyLink(quickProvider)}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Get your ${PROVIDER_LABELS[quickProvider] || quickProvider} API key (opens in a new tab)`}
+                className="text-[var(--accent-text)] underline underline-offset-2"
+              >
+                Get your API key here ↗
+              </a>
+            ) : (
+              <span className="text-[var(--text-muted)]">No key needed for local Ollama.</span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => { setSettingsView('connection'); setIsModalOpen(true); }}
+              className="px-2.5 py-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-main)]"
+            >
+              More providers & role models
+            </button>
+            <button
+              type="submit"
+              disabled={isQuickConnecting || (quickProvider !== 'ollama' && !quickKey.trim())}
+              className="rounded-lg bg-[var(--btn-primary-bg)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--btn-primary-fg)] transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {isQuickConnecting ? 'Connecting…' : 'Connect and start'}
+            </button>
+          </div>
+        </div>
+        {quickError && <p role="alert" className="text-[12px] text-[var(--tone-error-fg)]">{quickError}</p>}
+      </form>
+    </div>
+  );
+
   const renderTeamRoom = () => (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border)] px-4 py-3 md:px-8">
@@ -1692,8 +1883,8 @@ export default function VibeHatchWizard() {
           <button
             type="button"
             onClick={handleHatchPrompt}
-            disabled={isCompiling}
-            className="rounded-lg border border-[var(--input-border)] px-2.5 py-1.5 text-[12px] text-[var(--text-main)] transition-colors hover:bg-[var(--choice-hover)] disabled:cursor-wait disabled:opacity-50"
+            disabled={isCompiling || !connectedRoleCount}
+            className="rounded-lg border border-[var(--input-border)] px-2.5 py-1.5 text-[12px] text-[var(--text-main)] transition-colors hover:bg-[var(--choice-hover)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isCompiling ? 'Generating plan…' : 'Generate plan'}
           </button>
@@ -1708,20 +1899,24 @@ export default function VibeHatchWizard() {
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 md:px-8">
-        <div className={`mx-auto flex min-h-full w-full max-w-3xl flex-col ${isChatFresh ? '' : ''}`}>
+        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col">
           {isChatFresh ? (
-            <div className="mt-auto py-4">
-              <div className="flex items-center gap-2 text-[12px] font-medium text-[var(--text-muted)]">
-                <AgentAvatar agentId={activeAgent.id} size={22} />
-                <span>{activeAgent.name} is leading this session</span>
+            !connectedRoleCount ? (
+              <div className="mt-auto py-4">{renderQuickConnect()}</div>
+            ) : (
+              <div className="mt-auto py-4">
+                <div className="flex items-center gap-2 text-[12px] font-medium text-[var(--text-muted)]">
+                  <AgentAvatar agentId={activeAgent.id} size={22} />
+                  <span>{activeAgent.name} is leading this session</span>
+                </div>
+                <h2 className="mt-3 text-2xl font-semibold tracking-tight md:text-3xl">
+                  What should the team help decide?
+                </h2>
+                <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[var(--text-muted)]">
+                  Bring a product idea, a technical trade-off, or a problem. Your AI team will turn it into a clear next move.
+                </p>
               </div>
-              <h2 className="mt-3 text-2xl font-semibold tracking-tight md:text-3xl">
-                What should the team help decide?
-              </h2>
-              <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[var(--text-muted)]">
-                Bring a product idea, a technical trade-off, or a problem. Your AI team will turn it into a clear next move.
-              </p>
-            </div>
+            )
           ) : (
             <div className="space-y-5 pb-4">
               {conversation.map((msg, idx) => {
@@ -1821,17 +2016,32 @@ export default function VibeHatchWizard() {
         </div>
       </div>
 
-      <div className="shrink-0 px-4 pb-4 pt-2 md:px-8">
-        <div className="mx-auto w-full max-w-3xl">
-          {renderComposer(isChatFresh)}
-          {lastResponseTokens !== null && (
-            <details className="mt-2 text-[12px] text-[var(--text-muted)]">
-              <summary className="cursor-pointer">Response usage</summary>
-              <p className="mt-1">{lastResponseTokens.toLocaleString()} tokens in the last measured response</p>
-            </details>
-          )}
+      {connectedRoleCount ? (
+        <div className="shrink-0 px-4 pb-4 pt-2 md:px-8">
+          <div className="mx-auto w-full max-w-3xl">
+            {renderComposer(isChatFresh)}
+            {lastResponseTokens !== null && (
+              <details className="mt-2 text-[12px] text-[var(--text-muted)]">
+                <summary className="cursor-pointer">Response usage</summary>
+                <p className="mt-1">{lastResponseTokens.toLocaleString()} tokens in the last measured response</p>
+              </details>
+            )}
+          </div>
         </div>
-      </div>
+      ) : !isChatFresh && (
+        <div className="shrink-0 px-4 pb-4 pt-2 md:px-8">
+          <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)] px-3.5 py-3 text-[12px]">
+            <span className="text-[var(--text-muted)]">Connect a provider to continue this discussion.</span>
+            <button
+              type="button"
+              onClick={() => { setSettingsView('connection'); setIsModalOpen(true); }}
+              className="rounded-lg bg-[var(--btn-primary-bg)] px-3 py-1.5 font-medium text-[var(--btn-primary-fg)] hover:opacity-85"
+            >
+              Open AI setup
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 
@@ -1875,7 +2085,7 @@ export default function VibeHatchWizard() {
             )}
           </div>
 
-          {!(isChatFresh && workItems.length === 0 && activeView === 'work') && (
+          {!isFreshWork && (
             <div className="flex w-fit flex-wrap items-center gap-1 rounded-lg border border-[var(--glass-border)] bg-[var(--bg-surface)] p-1" role="group" aria-label="Work filters">
               {filterOptions.map((option) => (
                 <button
@@ -1916,14 +2126,18 @@ export default function VibeHatchWizard() {
             </form>
           )}
 
-          {isChatFresh && workItems.length === 0 && activeView === 'work' ? (
-            <div className="mx-auto mt-6 w-full max-w-3xl rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)] p-5 md:p-6">
-              <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">What should the team help decide?</h2>
-              <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[var(--text-muted)]">
-                Bring a product idea, a technical trade-off, or a problem. Start with one role or the full council.
-              </p>
-              <div className="mt-5">{renderComposer(true)}</div>
-            </div>
+          {isFreshWork ? (
+            connectedRoleCount ? (
+              <div className="mx-auto mt-6 w-full max-w-3xl rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)] p-5 md:p-6">
+                <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">What should the team help decide?</h2>
+                <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[var(--text-muted)]">
+                  Bring a product idea, a technical trade-off, or a problem. Start with one role or the full council.
+                </p>
+                <div className="mt-5">{renderComposer(true)}</div>
+              </div>
+            ) : (
+              <div className="mt-2">{renderQuickConnect()}</div>
+            )
           ) : viewWorkItems.length > 0 ? (
             <div className="overflow-hidden rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)]">
               <div className="hidden border-b border-[var(--glass-border)] px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-dim)] md:grid md:grid-cols-[86px_76px_minmax(0,1fr)_124px_112px_88px] md:gap-3">
@@ -2530,7 +2744,7 @@ export default function VibeHatchWizard() {
             className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-[var(--text-muted)] transition-colors hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]"
           >
             <SvgIcon name="settings" className="h-4 w-4 shrink-0" />
-            <span>Connections & team roles</span>
+            <span>AI setup</span>
           </button>
           <p className="px-1 pt-1 text-[11px] text-[var(--text-dim)]">© 2026 ChickenRice Studio</p>
         </div>
@@ -2561,7 +2775,7 @@ export default function VibeHatchWizard() {
             >
               Session-only
             </span>
-            {activeView !== 'team' && (
+            {activeView !== 'team' && !isFreshWork && (
               <button
                 type="button"
                 onClick={() => { setActiveView('team'); setIsSidebarOpen(false); }}
@@ -2668,12 +2882,7 @@ export default function VibeHatchWizard() {
                           id="provider-key"
                           type={provider === 'ollama' ? 'text' : 'password'}
                           disabled={provider === 'ollama'}
-                          placeholder={
-                            provider === 'ollama' ? 'No key needed (localhost)' :
-                              provider === 'google' ? 'Paste key (e.g., AIzaSy...)' :
-                                provider === 'anthropic' ? 'Paste key (e.g., sk-ant-...)' :
-                                  provider === 'openrouter' ? 'Paste key (e.g., sk-or-v1-...)' : 'Paste key (e.g., sk-...)'
-                          }
+                          placeholder={getKeyPlaceholder(provider)}
                           value={provider === 'ollama' ? '' : tempKeyInput}
                           onChange={(event) => setTempKeyInput(event.target.value)}
                           className="liquid-input font-mono text-[12px] disabled:opacity-60"

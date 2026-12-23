@@ -20,7 +20,7 @@ Moved the shell from a chat-first workspace to a task/decision-first hybrid insp
 ## Behavior notes
 
 - Default view is `Work`, combining Plans, Decisions, and Tasks; `Decisions`, `Plans`, and `Tasks` are filtered views of the same queue.
-- Fresh projects show one composer with starter prompts. Team room keeps single-role send and Ask council in one composer, with existing phase labels.
+- Fresh projects with no connected role show an inline quick-connect card instead of the composer: provider picker, key input, and Connect and start. On success the selected provider/model is assigned to all four roles, live models are loaded, the composer appears, and the input is focused. Saving the first key in AI setup also auto-assigns all four roles. Starter prompts fill and focus the composer. Team room keeps single-role send and Ask council in one composer, with existing phase labels.
 - Selecting a queue row opens a desktop side pane (≥1280px) or full-screen panel below that. Plan detail preserves Spec Sheet, File Explorer/Monaco editing, checkpoints, copy/download, and refinement.
 - Tasks keep the manual `proposed → approved → working → review → done` flow plus reject/re-propose, with history and explicit “does not run an agent” copy.
 - Recording a decision now uses a titled dialog instead of `window.prompt` and opens the decision detail with handoff copy/download preview.

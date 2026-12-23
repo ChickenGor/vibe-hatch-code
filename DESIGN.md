@@ -40,7 +40,7 @@ Each council role has an original minimal bot-face glyph plus an identity tint:
 
 ## Interaction rules
 
-- **Fresh room**: one composer is the primary action. Choosing a starter fills the composer without sending.
+- **Fresh room**: when no roles are connected, show an inline quick-connect card (provider, API key, Connect and start) instead of a disabled composer. Saving the key assigns that provider and model to all four roles and focuses the composer. One composer is the primary action after connection. Choosing a starter fills and focuses the composer without sending.
 - **Council**: single-role and council sends share one composer. `Ask council` is the primary button and shows the request estimate. Partial role failures preserve successful replies and show an inline note.
 - **Plans**: generation is bound to the project that started it. Switching projects never moves a delayed result into another project. The project switcher indicates background generation.
 - **Tasks**: a task is proposed, then explicitly approved, then moved manually through `working → review → done` (or rejected/re-proposed). Approval never starts an agent; the UI states this.
