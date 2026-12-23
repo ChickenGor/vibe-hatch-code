@@ -1422,17 +1422,6 @@ export default function VibeHatchWizard() {
     return { compiled: compiledTokens, saved, dollars };
   };
 
-  const getActiveModelLabel = () => {
-    const list = effectiveModels(provider);
-    const match = list.find(m => m.id === modelId);
-    if (match) return match.name;
-    for (const key in PROVIDER_MODELS) {
-      const found = effectiveModels(key).find(m => m.id === modelId);
-      if (found) return found.name;
-    }
-    return modelId;
-  };
-
   const getApiKeyLink = () => {
     const links = {
       google: "https://aistudio.google.com/app/apikey",
@@ -2690,8 +2679,14 @@ export default function VibeHatchWizard() {
                           className="liquid-input font-mono text-[12px] disabled:opacity-60"
                         />
                         {provider !== 'ollama' && (
-                          <a href={getApiKeyLink()} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-[12px] text-[var(--accent-text)] underline underline-offset-2">
-                            Get your {getActiveModelLabel()} API key ↗
+                          <a
+                            href={getApiKeyLink()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Get your ${PROVIDER_LABELS[provider] || provider} API key (opens in a new tab)`}
+                            className="mt-2 inline-block text-[12px] text-[var(--accent-text)] underline underline-offset-2"
+                          >
+                            Get your API key here ↗
                           </a>
                         )}
                       </div>
