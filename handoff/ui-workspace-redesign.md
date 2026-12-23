@@ -9,7 +9,8 @@ Moved the shell from a chat-first workspace to a task/decision-first hybrid insp
 
 ## Changed files
 
-- `app/page.js` — new shell, views, work queue, detail panel, decision dialog, budgets view, restyled settings, room settings drawer, per-project plan generation state, project-scoped delayed message routing, session-only warnings.
+- `app/page.js` — new shell, views, work queue, detail panel, decision dialog, budgets view, restyled settings, room settings drawer, per-project plan generation state, project-scoped delayed message routing, workspace persistence, model-health UI.
+- `app/api/model-health/route.js` — user-initiated model health test endpoint (BYOK-only, 15-second timeout, sanitized failures).
 - `app/project-work.js` — reduced to a controlled project-memory editor (`value`, `onChange`, `error`) used in room settings; task state now lives in the page workspace and keeps the existing `vibe_hatch_work_<project>` localStorage shape.
 - `app/agent-avatar.js` — original minimal bot-face glyphs for Atlas, Mira, Kai, and Noor; shared squircle `AgentAvatar` component and owner-name mapping.
 - `app/globals.css` — neutral dark/light semantic tokens, per-agent identity tokens, system sans typography, flat surfaces/controls, focus-visible ring, reduced-motion support, removed light-mode `!important` black override and glow/glass styling.
@@ -30,6 +31,7 @@ Moved the shell from a chat-first workspace to a task/decision-first hybrid insp
 - Sidebar navigation is reduced to Work, Room, and Budgets; AI setup stays at the bottom and Appearance moved into the Settings header. Work combines plans, decisions, and tasks.
 - Starter prompts now route to the full council when roles are connected. Team room header shows Atlas as session lead; composer addressee remains the selected role. Team header shows model diversity (`N models`, warning when all roles share one).
 - Plan generation is gated until a decision is recorded, with disabled-button explanations. Compile system prompt now separates confirmed requirements from assumptions/open questions. Plan Spec Sheet renders Markdown with a Raw toggle; Files tab is clearly scoped to Markdown-embedded files.
+- Team roles includes `Test all models` and per-role `Test` actions backed by `POST /api/model-health`. Tests are user-initiated minimal BYOK requests per unique provider/model, return latency or a friendly failure reason, and reset when the assignment changes. The route uses the supplied browser key only and times out after 15 seconds.
 - Agent avatars appear in message rows, composer recipient pills, active-agent headers, council progress rows, work-queue owner cells, decision/task detail owners, and settings role rows. Accent tints are defined in CSS variables per theme.
 - Legacy free-tier quota display/modal and prompt-parameters modal were removed from the UI. Prompt-mode/detail/agent state remains in code but no longer appears as visible controls; tech context and Red Team remain under Room settings.
 

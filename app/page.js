@@ -812,6 +812,9 @@ export default function VibeHatchWizard() {
   const [isQuickConnecting, setIsQuickConnecting] = useState(false);
   const [workspaceLoaded, setWorkspaceLoaded] = useState(false);
   const [workspaceStorageError, setWorkspaceStorageError] = useState('');
+  const [modelHealth, setModelHealth] = useState({});
+  const [testingModels, setTestingModels] = useState({});
+  const [isTestingAll, setIsTestingAll] = useState(false);
 
   // Plan detail uses the existing document viewer tabs
   const [activePreviewTab, setActivePreviewTab] = useState('spec');
@@ -1306,6 +1309,75 @@ export default function VibeHatchWizard() {
       if (trimmedInput) fetchLiveModels(provider, trimmedInput);
     }
     setIsModalOpen(false);
+  };
+
+  const testModelHealth = async ({ provider: targetProvider, modelId: targetModelId, apiKey }) => {
+    const key = `${targetProvider}:${targetModelId}`;
+    if (!targetProvider || !targetModelId) return;
+    if (targetProvider !== 'ollama' && !apiKey) {
+      setModelHealth((current) => ({
+        ...current,
+        [key]: { status: 'error', error: 'Connect this provider key before testing.' },
+      }));
+      return;
+    }
+    setTestingModels((current) => ({ ...current, [key]: true }));
+    setModelHealth((current) => ({ ...current, [key]: { status: 'testing' } }));
+    try {
+      const response = await fetch('/api/model-health', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: targetProvider,
+          modelId: targetModelId,
+          apiKey: targetProvider === 'ollama' ? null : apiKey,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'The model test failed.');
+      setModelHealth((current) => ({
+        ...current,
+        [key]: data.ok
+          ? { status: 'ok', latencyMs: data.latencyMs }
+          : { status: 'error', error: data.error || 'The model test failed.' },
+      }));
+    } catch (error) {
+      setModelHealth((current) => ({
+        ...current,
+        [key]: { status: 'error', error: error.message || 'The model test failed.' },
+      }));
+    } finally {
+      setTestingModels((current) => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+    }
+  };
+
+  const testAllModels = async () => {
+    if (isTestingAll) return;
+    const seen = new Set();
+    const targets = STUDIO_AGENTS
+      .map((agent) => roleAssignments[agent.id])
+      .filter((assignment) => assignment?.modelId && (assignment.provider === 'ollama' || Boolean(customKeys[assignment.provider])))
+      .filter((assignment) => {
+        const key = `${assignment.provider}:${assignment.modelId}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    if (!targets.length) return;
+    setIsTestingAll(true);
+    try {
+      await Promise.all(targets.map((assignment) => testModelHealth({
+        provider: assignment.provider,
+        modelId: assignment.modelId,
+        apiKey: customKeys[assignment.provider] || null,
+      })));
+    } finally {
+      setIsTestingAll(false);
+    }
   };
 
   const handleQuickConnect = async (event) => {
@@ -3092,8 +3164,20 @@ export default function VibeHatchWizard() {
               ) : (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-[13px] font-semibold">Team assignments</h3>
-                    <span className="text-[12px] text-[var(--text-muted)]">Choose a live model, or use a custom ID</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-[13px] font-semibold">Team assignments</h3>
+                      <button
+                        type="button"
+                        onClick={testAllModels}
+                        disabled={isTestingAll || !connectedRoleCount}
+                        className="rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[12px] text-[var(--text-main)] transition-colors hover:bg-[var(--choice-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        {isTestingAll ? 'Testing models…' : 'Test all models'}
+                      </button>
+                    </div>
+                    <span className="text-[12px] text-[var(--text-muted)]">
+                      Choose a live model, or use a custom ID. Tests make one small BYOK request per unique model.
+                    </span>
                   </div>
                   <div className="space-y-3">
                     {STUDIO_AGENTS.map((agent) => {
@@ -3101,14 +3185,31 @@ export default function VibeHatchWizard() {
                       const assignedModels = effectiveModels(assignment.provider);
                       const isConnected = assignment.provider === 'ollama' || Boolean(customKeys[assignment.provider]);
                       const hasKnownModel = assignedModels.some((model) => model.id === assignment.modelId);
+                      const healthKey = `${assignment.provider}:${assignment.modelId}`;
+                      const health = modelHealth[healthKey];
+                      const isTesting = Boolean(testingModels[healthKey]);
+                      const statusLabel = isTesting
+                        ? 'Testing…'
+                        : health?.status === 'ok'
+                          ? `Healthy · ${health.latencyMs} ms`
+                          : health?.status === 'error'
+                            ? 'Failed'
+                            : isConnected ? 'Ready' : 'Needs key';
+                      const statusTone = isTesting
+                        ? 'info'
+                        : health?.status === 'ok'
+                          ? 'success'
+                          : health?.status === 'error'
+                            ? 'error'
+                            : isConnected ? 'success' : 'warning';
                       return (
-                        <div key={agent.id} className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--glass-border)] bg-[var(--bg-elevated)] p-3 md:grid-cols-[minmax(220px,1fr)_180px_minmax(280px,1.35fr)] md:items-center">
-                          <div className="flex min-w-0 items-center gap-3">
+                        <div key={agent.id} className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--glass-border)] bg-[var(--bg-elevated)] p-3 md:grid-cols-[minmax(220px,1fr)_180px_minmax(280px,1.35fr)_auto] md:items-start">
+                          <div className="flex min-w-0 items-start gap-3">
                             <AgentAvatar agentId={agent.id} size={36} />
                             <span className="min-w-0">
                               <span className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-[var(--text-main)]">
                                 <span data-agent={agent.id} style={{ color: 'var(--agent-fg)' }}>{agent.name}</span>
-                                <span className={`text-[11px] ${isConnected ? 'text-[var(--tone-success-fg)]' : 'text-[var(--tone-warning-fg)]'}`}>{isConnected ? 'Ready' : 'Needs key'}</span>
+                                <StatusPill label={statusLabel} tone={statusTone} />
                               </span>
                               <span className="block truncate text-[12px] text-[var(--text-muted)]">{agent.role}</span>
                               <span className="block truncate text-[11px] text-[var(--text-dim)]">{agent.summary}</span>
@@ -3161,6 +3262,24 @@ export default function VibeHatchWizard() {
                                 className="liquid-input mt-2 font-mono text-[12px]"
                               />
                             )}
+                            {health?.status === 'error' && (
+                              <p role="alert" className="mt-1.5 text-[11px] leading-relaxed text-[var(--tone-error-fg)]">{health.error}</p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 md:justify-end">
+                            <button
+                              type="button"
+                              onClick={() => testModelHealth({
+                                provider: assignment.provider,
+                                modelId: assignment.modelId,
+                                apiKey: customKeys[assignment.provider] || null,
+                              })}
+                              disabled={isTesting || !isConnected || !assignment.modelId}
+                              title={isConnected ? 'Make one small request to verify this model' : 'Connect this provider key first'}
+                              className="rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[12px] text-[var(--text-main)] transition-colors hover:bg-[var(--choice-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                            >
+                              {isTesting ? 'Testing…' : 'Test'}
+                            </button>
                           </div>
                         </div>
                       );
