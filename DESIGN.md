@@ -22,6 +22,22 @@ The interaction model takes cues from [Paperclip](https://github.com/paperclipai
 - One restrained green accent is reserved for selection, focus, and small status emphasis. Primary buttons use the neutral high-contrast button tokens.
 - Status always includes a text label and a tone token; color alone is never the signal.
 
+## Agent identity
+
+Each council role has an original minimal bot-face glyph plus an identity tint:
+
+| Agent | Role | Tint |
+|---|---|---|
+| Atlas | Project Lead | Green (`--agent-atlas-*`) |
+| Mira | Product Strategist | Violet (`--agent-mira-*`) |
+| Kai | Technical Architect | Blue (`--agent-kai-*`) |
+| Noor | Critical Reviewer | Amber (`--agent-noor-*`) |
+
+- Icons live in `app/agent-avatar.js` and render as 18–36px squircle badges with a translucent tinted fill and accent border.
+- Use agent colour only for the avatar badge, recipient pill when selected, author name, council progress row, owner chip, and settings role row. Never use it for full panels, message backgrounds, or gradients.
+- Always keep the agent’s name and role text alongside the icon. Icons are decorative (`aria-hidden`); colour is never the only identity signal.
+- Do not copy Grok or Paperclip artwork; these are original inline geometric bot faces.
+
 ## Interaction rules
 
 - **Fresh room**: one composer is the primary action. Choosing a starter fills the composer without sending.

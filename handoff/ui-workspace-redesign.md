@@ -11,7 +11,8 @@ Moved the shell from a chat-first workspace to a task/decision-first hybrid insp
 
 - `app/page.js` — new shell, views, work queue, detail panel, decision dialog, budgets view, restyled settings, room settings drawer, per-project plan generation state, project-scoped delayed message routing, session-only warnings.
 - `app/project-work.js` — reduced to a controlled project-memory editor (`value`, `onChange`, `error`) used in room settings; task state now lives in the page workspace and keeps the existing `vibe_hatch_work_<project>` localStorage shape.
-- `app/globals.css` — neutral dark/light semantic tokens, system sans typography, flat surfaces/controls, focus-visible ring, reduced-motion support, removed light-mode `!important` black override and glow/glass styling.
+- `app/agent-avatar.js` — original minimal bot-face glyphs for Atlas, Mira, Kai, and Noor; shared squircle `AgentAvatar` component and owner-name mapping.
+- `app/globals.css` — neutral dark/light semantic tokens, per-agent identity tokens, system sans typography, flat surfaces/controls, focus-visible ring, reduced-motion support, removed light-mode `!important` black override and glow/glass styling.
 - `app/layout.js` — system UI sans stack through `--font-jakarta`; no build-time Google Fonts fetch.
 - `DESIGN.md` — updated durable direction, layout, visual rules, and interaction rules.
 - `handoff/ui-workspace-redesign.md` — this note.
@@ -26,6 +27,7 @@ Moved the shell from a chat-first workspace to a task/decision-first hybrid insp
 - Plan generation is tracked per project in `compilingProjects`. A delayed result is written to the initiating project’s version map and only updates the active view if the user is still on that project.
 - Delayed chat and council replies route to the initiating project’s conversation rather than the active project after a switch.
 - Session-only truth is shown in the sidebar and header, and `beforeunload` warns when session work exists. Projects, chats, and plans are still not persisted.
+- Agent avatars appear in message rows, composer recipient pills, active-agent headers, council progress rows, work-queue owner cells, decision/task detail owners, and settings role rows. Accent tints are defined in CSS variables per theme.
 - Legacy free-tier quota display/modal and prompt-parameters modal were removed from the UI. Prompt-mode/detail/agent state remains in code but no longer appears as visible controls; tech context and Red Team remain under Room settings.
 
 ## Verification

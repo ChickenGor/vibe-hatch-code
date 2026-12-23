@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import Editor from '@monaco-editor/react';
 import { buildStructuredHandoff } from '../lib/build-handoff';
 import ProjectWork from './project-work';
+import AgentAvatar, { agentIdFromOwner } from './agent-avatar';
 
 const SvgIcon = ({ name, className = "w-3.5 h-3.5 inline-block shrink-0" }) => {
   switch (name) {
@@ -1592,9 +1593,12 @@ export default function VibeHatchWizard() {
         className="rounded-xl border border-[var(--input-border)] bg-[var(--bg-surface)] p-3 focus-within:border-[var(--accent-text)]"
       >
         <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0 text-[12px] text-[var(--text-muted)]">
-            <span className="font-medium text-[var(--text-main)]">To {activeAgent.name}</span>
-            <span className="ml-2 [overflow-wrap:anywhere]">{getRoleModelLabel(activeAgent.id)}</span>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <AgentAvatar agentId={activeAgent.id} size={26} />
+            <div className="min-w-0 text-[12px] text-[var(--text-muted)]">
+              <span className="font-medium text-[var(--text-main)]">To {activeAgent.name}</span>
+              <span className="ml-2 [overflow-wrap:anywhere]">{getRoleModelLabel(activeAgent.id)}</span>
+            </div>
           </div>
         </div>
         <textarea
@@ -1614,17 +1618,27 @@ export default function VibeHatchWizard() {
         />
         <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-[var(--input-border)] pt-2.5">
           <div className="flex flex-wrap gap-1" aria-label="Message recipient" role="group">
-            {STUDIO_AGENTS.map((agent) => (
-              <button
-                key={agent.id}
-                type="button"
-                aria-pressed={activeAgentId === agent.id}
-                onClick={() => setActiveAgentId(agent.id)}
-                className="rounded-md px-2 py-1 text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-main)] aria-pressed:bg-[var(--choice-hover)] aria-pressed:text-[var(--text-main)]"
-              >
-                {agent.name}
-              </button>
-            ))}
+            {STUDIO_AGENTS.map((agent) => {
+              const isActive = activeAgentId === agent.id;
+              return (
+                <button
+                  key={agent.id}
+                  type="button"
+                  data-agent={agent.id}
+                  aria-pressed={isActive}
+                  onClick={() => setActiveAgentId(agent.id)}
+                  style={isActive ? {
+                    backgroundColor: 'var(--agent-bg)',
+                    borderColor: 'var(--agent-border)',
+                    color: 'var(--agent-fg)',
+                  } : undefined}
+                  className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] transition-colors ${isActive ? 'font-medium' : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}
+                >
+                  <AgentAvatar agentId={agent.id} size={18} />
+                  {agent.name}
+                </button>
+              );
+            })}
           </div>
           <div className="ml-auto flex flex-wrap gap-2">
             <button
@@ -1667,6 +1681,7 @@ export default function VibeHatchWizard() {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border)] px-4 py-3 md:px-8">
         <div className="flex min-w-0 items-center gap-2">
+          <AgentAvatar agentId={activeAgent.id} size={24} />
           <span className="text-[13px] font-medium">Team room</span>
           <span className="text-[12px] text-[var(--text-muted)]">· {activeAgent.name} leading</span>
         </div>
@@ -1707,8 +1722,9 @@ export default function VibeHatchWizard() {
         <div className={`mx-auto flex min-h-full w-full max-w-3xl flex-col ${isChatFresh ? '' : ''}`}>
           {isChatFresh ? (
             <div className="mt-auto py-4">
-              <div className="text-[12px] font-medium text-[var(--text-muted)]">
-                {activeAgent.name} is leading this session
+              <div className="flex items-center gap-2 text-[12px] font-medium text-[var(--text-muted)]">
+                <AgentAvatar agentId={activeAgent.id} size={22} />
+                <span>{activeAgent.name} is leading this session</span>
               </div>
               <h2 className="mt-3 text-2xl font-semibold tracking-tight md:text-3xl">
                 What should the team help decide?
@@ -1727,9 +1743,13 @@ export default function VibeHatchWizard() {
                   : msg.councilRound === 'initial' ? 'Initial view' : '';
                 return (
                   <div key={idx} className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}>
-                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--glass-border)] bg-[var(--choice-bg)] text-[11px] font-medium text-[var(--text-muted)]">
-                      {isUser ? 'You' : messageAgent ? messageAgent.name.slice(0, 1) : 'AI'}
-                    </div>
+                    {isUser ? (
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--glass-border)] bg-[var(--choice-bg)] text-[10px] font-medium text-[var(--text-muted)]">
+                        You
+                      </div>
+                    ) : (
+                      <AgentAvatar agentId={messageAgent?.id} size={28} className="mt-0.5" />
+                    )}
                     <div className={`max-w-[86%] rounded-xl border px-3.5 py-3 text-[13px] leading-relaxed ${
                       isUser
                         ? 'border-[var(--input-border)] bg-[var(--choice-hover)] text-[var(--text-main)]'
@@ -1737,8 +1757,8 @@ export default function VibeHatchWizard() {
                     }`}>
                       {messageAgent && (
                         <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
-                          <span className="font-medium text-[var(--text-main)]">{messageAgent.name}</span>
-                          {phase && <span className="text-[var(--accent-text)]">{phase}</span>}
+                          <span className="font-medium" data-agent={messageAgent.id} style={{ color: 'var(--agent-fg)' }}>{messageAgent.name}</span>
+                          {phase && <span className="rounded-full border border-[var(--glass-border)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">{phase}</span>}
                           <span className="font-mono text-[var(--text-dim)]">{msg.provider} · {msg.modelId}</span>
                         </div>
                       )}
@@ -1797,9 +1817,9 @@ export default function VibeHatchWizard() {
                       const assignment = roleAssignments[agent.id];
                       return assignment?.provider === 'ollama' || Boolean(customKeys[assignment?.provider]);
                     }).map((agent) => (
-                      <div key={agent.id} className="flex items-center gap-2 rounded-lg border border-[var(--glass-border)] px-2.5 py-1.5 text-[12px]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-text)]" />
-                        <span className="font-medium">{agent.name}</span>
+                      <div key={agent.id} className="flex items-center gap-2 rounded-lg border border-[var(--glass-border)] px-2 py-1.5 text-[12px]">
+                        <AgentAvatar agentId={agent.id} size={20} />
+                        <span className="font-medium" data-agent={agent.id} style={{ color: 'var(--agent-fg)' }}>{agent.name}</span>
                         <span className="ml-auto text-[11px] text-[var(--text-dim)]">reviewing</span>
                       </div>
                     ))}
@@ -1940,7 +1960,10 @@ export default function VibeHatchWizard() {
                       <span className="mt-0.5 block text-[11px] text-[var(--text-dim)] md:hidden">{item.id} · {item.owner} · {item.updated}</span>
                     </span>
                     <StatusPill label={item.status} tone={item.tone} />
-                    <span className="hidden truncate text-[12px] text-[var(--text-muted)] md:block">{item.owner}</span>
+                    <span className="hidden min-w-0 items-center gap-1.5 text-[12px] text-[var(--text-muted)] md:flex">
+                      {agentIdFromOwner(item.owner) && <AgentAvatar agentId={agentIdFromOwner(item.owner)} size={18} />}
+                      <span className="truncate">{item.owner}</span>
+                    </span>
                     <span className="hidden text-[12px] text-[var(--text-muted)] md:block">{item.updated}</span>
                   </button>
                 ))}
@@ -2204,6 +2227,8 @@ export default function VibeHatchWizard() {
       detailStatus = versions.length > 1 && currentVersionIdx !== versions.length - 1 ? 'Checkpoint' : 'Current';
       detailTone = 'info';
     }
+    const decisionOwnerAgent = selectedDecision ? agentIdFromOwner(selectedDecision.owner) : null;
+    const taskOwnerAgent = selectedTask ? agentIdFromOwner(selectedTask.owner) : null;
 
     return (
       <>
@@ -2234,9 +2259,10 @@ export default function VibeHatchWizard() {
           <div className="flex-1 overflow-y-auto">
             {selectedDecision && (
               <div className="space-y-5 p-4">
-                <p className="text-[12px] text-[var(--text-muted)]">
-                  Owner {selectedDecision.owner}{selectedDecision.createdAt ? ` · ${selectedDecision.createdAt}` : ''}
-                </p>
+                <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
+                  {decisionOwnerAgent && <AgentAvatar agentId={decisionOwnerAgent} size={20} />}
+                  <span>Owner {selectedDecision.owner}{selectedDecision.createdAt ? ` · ${selectedDecision.createdAt}` : ''}</span>
+                </div>
                 <section className="space-y-2">
                   <h3 className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-dim)]">Decision</h3>
                   <p className="text-[15px] leading-relaxed text-[var(--text-main)]">{selectedDecision.title}</p>
@@ -2261,7 +2287,10 @@ export default function VibeHatchWizard() {
                 <dl className="grid grid-cols-2 gap-3 text-[12px]">
                   <div>
                     <dt className="text-[var(--text-dim)]">Owner</dt>
-                    <dd className="mt-0.5 capitalize text-[var(--text-main)]">{selectedTask.owner}</dd>
+                    <dd className="mt-0.5 flex items-center gap-1.5 capitalize text-[var(--text-main)]">
+                      {taskOwnerAgent && <AgentAvatar agentId={taskOwnerAgent} size={18} />}
+                      <span>{selectedTask.owner}</span>
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-[var(--text-dim)]">Source</dt>
@@ -2701,10 +2730,10 @@ export default function VibeHatchWizard() {
                       return (
                         <div key={agent.id} className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--glass-border)] bg-[var(--bg-elevated)] p-3 md:grid-cols-[minmax(220px,1fr)_180px_minmax(280px,1.35fr)] md:items-center">
                           <div className="flex min-w-0 items-center gap-3">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--glass-border)] bg-[var(--choice-bg)] text-[12px] font-semibold text-[var(--text-main)]">{agent.name.slice(0, 1)}</span>
+                            <AgentAvatar agentId={agent.id} size={36} />
                             <span className="min-w-0">
                               <span className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-[var(--text-main)]">
-                                {agent.name}
+                                <span data-agent={agent.id} style={{ color: 'var(--agent-fg)' }}>{agent.name}</span>
                                 <span className={`text-[11px] ${isConnected ? 'text-[var(--tone-success-fg)]' : 'text-[var(--tone-warning-fg)]'}`}>{isConnected ? 'Ready' : 'Needs key'}</span>
                               </span>
                               <span className="block truncate text-[12px] text-[var(--text-muted)]">{agent.role}</span>
