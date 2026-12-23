@@ -589,6 +589,101 @@ const getPlanTitle = (markdown, index) => {
   return heading ? heading.replace(/^#\s+/, '').slice(0, 90) : `Implementation plan v${index + 1}`;
 };
 
+const renderInlineMarkdown = (text) => String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean).map((part, idx) => {
+  if (part.startsWith('**') && part.endsWith('**')) return <strong key={idx}>{part.slice(2, -2)}</strong>;
+  if (part.startsWith('`') && part.endsWith('`')) return <code key={idx} className="rounded bg-[var(--choice-hover)] px-1 py-0.5 font-mono text-[12px]">{part.slice(1, -1)}</code>;
+  return <span key={idx}>{part}</span>;
+});
+
+const MarkdownView = ({ text }) => {
+  const lines = String(text || '').split('\n');
+  const blocks = [];
+  let listItems = [];
+  let listType = null;
+  const flushList = () => {
+    if (!listItems.length) return;
+    const key = `list-${blocks.length}`;
+    const Tag = listType === 'ol' ? 'ol' : 'ul';
+    blocks.push(
+      <Tag key={key} className={`${Tag === 'ol' ? 'list-decimal' : 'list-disc'} space-y-1 pl-5 text-[var(--text-main)]`}>
+        {listItems.map((item, idx) => <li key={idx}>{renderInlineMarkdown(item)}</li>)}
+      </Tag>
+    );
+    listItems = [];
+    listType = null;
+  };
+
+  let i = 0;
+  while (i < lines.length) {
+    const trimmed = lines[i].trim();
+    if (trimmed.startsWith('```')) {
+      flushList();
+      const codeLines = [];
+      i += 1;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        codeLines.push(lines[i]);
+        i += 1;
+      }
+      i += 1;
+      blocks.push(
+        <pre key={`code-${blocks.length}`} className="overflow-x-auto rounded-lg border border-[var(--glass-border)] bg-[var(--code-bg)] p-3 font-mono text-[12px] leading-relaxed text-[var(--text-main)]">
+          <code>{codeLines.join('\n')}</code>
+        </pre>
+      );
+      continue;
+    }
+    if (!trimmed) {
+      flushList();
+      i += 1;
+      continue;
+    }
+    const heading = trimmed.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      flushList();
+      const level = heading[1].length;
+      const headingClass = level === 1 ? 'mt-5 text-[18px] font-semibold' : level === 2 ? 'mt-4 text-[15px] font-semibold' : 'mt-3 text-[13px] font-semibold';
+      blocks.push(<div key={`heading-${blocks.length}`} className={`${headingClass} text-[var(--text-main)]`}>{renderInlineMarkdown(heading[2])}</div>);
+      i += 1;
+      continue;
+    }
+    const bullet = trimmed.match(/^[-*]\s+(.*)$/);
+    if (bullet) {
+      if (listType && listType !== 'ul') flushList();
+      listType = 'ul';
+      listItems.push(bullet[1]);
+      i += 1;
+      continue;
+    }
+    const numbered = trimmed.match(/^\d+[.)]\s+(.*)$/);
+    if (numbered) {
+      if (listType && listType !== 'ol') flushList();
+      listType = 'ol';
+      listItems.push(numbered[1]);
+      i += 1;
+      continue;
+    }
+    const quote = trimmed.match(/^>\s?(.*)$/);
+    if (quote) {
+      flushList();
+      blocks.push(<blockquote key={`quote-${blocks.length}`} className="border-l-2 border-[var(--glass-border)] pl-3 text-[var(--text-muted)]">{renderInlineMarkdown(quote[1])}</blockquote>);
+      i += 1;
+      continue;
+    }
+    flushList();
+    const paragraph = [trimmed];
+    i += 1;
+    while (i < lines.length) {
+      const next = lines[i].trim();
+      if (!next || next.startsWith('```') || /^(#{1,6})\s+/.test(next) || /^[-*]\s+/.test(next) || /^\d+[.)]\s+/.test(next) || /^>\s?/.test(next)) break;
+      paragraph.push(next);
+      i += 1;
+    }
+    blocks.push(<p key={`para-${blocks.length}`} className="text-[var(--text-main)]">{renderInlineMarkdown(paragraph.join(' '))}</p>);
+  }
+  flushList();
+  return <div className="space-y-2 text-[13px] leading-relaxed">{blocks}</div>;
+};
+
 const agentInstruction = (agent) => {
   if (!agent) return '';
   return `You are ${agent.name}, the ${agent.role} in an AI product team. ${agent.summary} Speak from this role, refer to concrete trade-offs, and end with the single most useful next question or action. You are one participant in a project room; do not claim to have completed work you have not done.`;
@@ -715,9 +810,12 @@ export default function VibeHatchWizard() {
   const [quickKey, setQuickKey] = useState('');
   const [quickError, setQuickError] = useState('');
   const [isQuickConnecting, setIsQuickConnecting] = useState(false);
+  const [workspaceLoaded, setWorkspaceLoaded] = useState(false);
+  const [workspaceStorageError, setWorkspaceStorageError] = useState('');
 
   // Plan detail uses the existing document viewer tabs
   const [activePreviewTab, setActivePreviewTab] = useState('spec');
+  const [planViewMode, setPlanViewMode] = useState('rendered');
   const [selectedFile, setSelectedFile] = useState(null);
   const [openFolders, setOpenFolders] = useState({});
 
@@ -763,6 +861,57 @@ export default function VibeHatchWizard() {
     activeFolderRef.current = activeFolder;
   }, [activeFolder]);
 
+  // Restore projects, chats, and plan versions from this browser.
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('vibe_hatch_workspace_v1');
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (Array.isArray(saved.folders) && saved.folders.length) {
+          const restoredFolders = saved.folders;
+          const restoredActive = typeof saved.activeFolder === 'string' && restoredFolders.includes(saved.activeFolder)
+            ? saved.activeFolder
+            : restoredFolders[0];
+          const restoredChats = saved.folderChats && typeof saved.folderChats === 'object' ? saved.folderChats : {};
+          const restoredVersions = saved.folderVersions && typeof saved.folderVersions === 'object' ? saved.folderVersions : {};
+          const restoredIndexes = saved.folderVersionIdx && typeof saved.folderVersionIdx === 'object' ? saved.folderVersionIdx : {};
+          setFolders(restoredFolders);
+          setActiveFolder(restoredActive);
+          activeFolderRef.current = restoredActive;
+          setFolderChats(restoredChats);
+          setFolderVersions(restoredVersions);
+          setFolderVersionIdx(restoredIndexes);
+          setConversation(restoredChats[restoredActive] || [
+            { role: 'assistant', content: `Welcome to ${restoredActive}. Tell the team what outcome you want to build.` }
+          ]);
+          setVersions(restoredVersions[restoredActive] || []);
+          setCurrentVersionIdx(restoredIndexes[restoredActive] ?? -1);
+        }
+      }
+    } catch {
+      setWorkspaceStorageError('Saved workspace could not be loaded.');
+    } finally {
+      setWorkspaceLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!workspaceLoaded) return;
+    const snapshot = {
+      folders,
+      activeFolder,
+      folderChats: { ...folderChats, [activeFolder]: conversation },
+      folderVersions: { ...folderVersions, [activeFolder]: versions },
+      folderVersionIdx: { ...folderVersionIdx, [activeFolder]: currentVersionIdx },
+    };
+    try {
+      localStorage.setItem('vibe_hatch_workspace_v1', JSON.stringify(snapshot));
+      setWorkspaceStorageError('');
+    } catch {
+      setWorkspaceStorageError('Could not save workspace. Browser storage may be full.');
+    }
+  }, [workspaceLoaded, folders, activeFolder, conversation, folderChats, versions, folderVersions, currentVersionIdx, folderVersionIdx]);
+
   // Project memory and tasks live inside the existing browser-local work record.
   useEffect(() => {
     try {
@@ -786,21 +935,8 @@ export default function VibeHatchWizard() {
     setProjectContext(`Project memory (user-maintained context):\n${workData.memory}\n\nTasks:\n${taskLines}`);
   }, [workData]);
 
-  // Projects, chats, and plans are still session-only; warn before losing them.
-  useEffect(() => {
-    const hasSessionWork = conversation.some((message) => message.role === 'user')
-      || versions.length > 0
-      || folders.length > 1;
-    if (!hasSessionWork) return undefined;
-    const warnBeforeUnload = (event) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warnBeforeUnload);
-    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
-  }, [conversation, versions.length, folders.length]);
-
   const activeAgent = STUDIO_AGENTS.find((agent) => agent.id === activeAgentId) || STUDIO_AGENTS[0];
+  const leadAgent = STUDIO_AGENTS.find((agent) => agent.id === 'atlas') || STUDIO_AGENTS[0];
   // Live-fetched provider models when available; built-in presets are only a fallback.
   const effectiveModels = (providerId) => (liveModels[providerId]?.length ? liveModels[providerId] : (PROVIDER_MODELS[providerId] || []));
   const isCompiling = Boolean(compilingProjects[activeFolder]);
@@ -818,6 +954,12 @@ export default function VibeHatchWizard() {
     }
     wasConnectedRef.current = connectedRoleCount > 0;
   }, [connectedRoleCount]);
+
+  const connectedAssignments = STUDIO_AGENTS
+    .map((agent) => roleAssignments[agent.id])
+    .filter((assignment) => assignment && (assignment.provider === 'ollama' || Boolean(customKeys[assignment.provider])));
+  const connectedModelCount = new Set(connectedAssignments.map((assignment) => `${assignment.provider}:${assignment.modelId}`)).size;
+  const connectedProviderCount = new Set(connectedAssignments.map((assignment) => assignment.provider)).size;
   const getRoleModelLabel = (agentId) => {
     const assignment = roleAssignments[agentId];
     const model = effectiveModels(assignment?.provider).find((item) => item.id === assignment?.modelId);
@@ -1305,9 +1447,9 @@ export default function VibeHatchWizard() {
     }
   };
 
-  const handleCouncilRound = async () => {
+  const handleCouncilRound = async (directQuestion = null) => {
     const projectAtStart = activeFolder;
-    const question = chatInput.trim();
+    const question = String(directQuestion ?? chatInput).trim();
     if (!question || isCouncilLoading) return;
     const participants = STUDIO_AGENTS.map((agent) => {
       const assignment = roleAssignments[agent.id] || {};
@@ -1480,6 +1622,10 @@ export default function VibeHatchWizard() {
   };
 
   const handleHatchPrompt = () => {
+    if (!decisions.length) {
+      setErrorMessage('Record a decision before generating an implementation plan.');
+      return;
+    }
     if (!conversation.some(({ role }) => role === 'user') && !projectContext.trim() && !decisions.length) {
       setErrorMessage('Add some project context before generating a plan.');
       return;
@@ -1653,11 +1799,18 @@ export default function VibeHatchWizard() {
             <button
               key={bp.label}
               type="button"
+              disabled={isLoading || isCouncilLoading}
+              title={connectedRoleCount ? 'Ask the full council with this prompt' : bp.label}
               onClick={() => {
-                setChatInput(bp.prompt);
-                window.requestAnimationFrame(() => composerInputRef.current?.focus());
+                if (connectedRoleCount > 0) {
+                  if (activeView !== 'team') setActiveView('team');
+                  handleCouncilRound(bp.prompt);
+                } else {
+                  setChatInput(bp.prompt);
+                  window.requestAnimationFrame(() => composerInputRef.current?.focus());
+                }
               }}
-              className="rounded-lg border border-[var(--input-border)] bg-[var(--choice-bg)] px-3 py-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:border-[var(--text-dim)] hover:text-[var(--text-main)]"
+              className="rounded-lg border border-[var(--input-border)] bg-[var(--choice-bg)] px-3 py-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:border-[var(--text-dim)] hover:text-[var(--text-main)] disabled:cursor-wait disabled:opacity-50"
             >
               {bp.label}
             </button>
@@ -1688,7 +1841,7 @@ export default function VibeHatchWizard() {
         <textarea
           ref={composerInputRef}
           aria-label="Discussion message"
-          rows={2}
+          rows={detailOpen ? 1 : 2}
           className="block w-full resize-none bg-transparent text-[15px] leading-relaxed text-[var(--text-main)] outline-none placeholder:text-[var(--text-dim)] md:text-[14px]"
           placeholder={isChatFresh ? 'Describe an idea or decision for your team…' : 'Continue the discussion…'}
           value={chatInput}
@@ -1711,6 +1864,7 @@ export default function VibeHatchWizard() {
                   type="button"
                   data-agent={agent.id}
                   aria-pressed={isActive}
+                  title={getRoleModelLabel(agent.id)}
                   onClick={() => setActiveAgentId(agent.id)}
                   style={isActive ? {
                     backgroundColor: 'var(--agent-bg)',
@@ -1740,7 +1894,7 @@ export default function VibeHatchWizard() {
                 handleCouncilRound();
               }}
               disabled={!chatInput.trim() || isLoading || isCouncilLoading || !connectedRoleCount}
-              className="rounded-lg bg-[var(--btn-primary-bg)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--btn-primary-fg)] transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-lg bg-[var(--accent-solid-bg)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--accent-solid-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {isCouncilLoading ? 'Consulting…' : 'Ask council'}
               <span className="ml-1 text-[11px] font-normal opacity-70">
@@ -1860,10 +2014,22 @@ export default function VibeHatchWizard() {
   const renderTeamRoom = () => (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border)] px-4 py-3 md:px-8">
-        <div className="flex min-w-0 items-center gap-2">
-          <AgentAvatar agentId={activeAgent.id} size={24} />
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <AgentAvatar agentId={leadAgent.id} size={24} />
           <span className="text-[13px] font-medium">Team room</span>
-          <span className="text-[12px] text-[var(--text-muted)]">· {activeAgent.name} leading</span>
+          <span className="text-[12px] text-[var(--text-muted)]">· {leadAgent.name} leads</span>
+          {connectedRoleCount > 0 && (
+            <button
+              type="button"
+              onClick={() => { setSettingsView('team'); setIsModalOpen(true); }}
+              title="Open team roles to review assignments"
+              className={`rounded-full border px-2 py-0.5 text-[11px] transition-colors ${connectedModelCount <= 1 ? 'border-transparent bg-[var(--tone-warning-bg)] text-[var(--tone-warning-fg)]' : 'border-[var(--glass-border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}
+            >
+              {connectedModelCount} model{connectedModelCount === 1 ? '' : 's'}
+              {connectedProviderCount > 1 ? ` · ${connectedProviderCount} providers` : ''}
+              {connectedModelCount <= 1 ? ' · all roles share one' : ''}
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {versions.length > 0 && (
@@ -1883,7 +2049,8 @@ export default function VibeHatchWizard() {
           <button
             type="button"
             onClick={handleHatchPrompt}
-            disabled={isCompiling || !connectedRoleCount}
+            disabled={isCompiling || !connectedRoleCount || !decisions.length}
+            title={!decisions.length ? 'Record a decision before generating a plan' : 'Generate implementation plan'}
             className="rounded-lg border border-[var(--input-border)] px-2.5 py-1.5 text-[12px] text-[var(--text-main)] transition-colors hover:bg-[var(--choice-hover)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isCompiling ? 'Generating plan…' : 'Generate plan'}
@@ -1906,8 +2073,8 @@ export default function VibeHatchWizard() {
             ) : (
               <div className="mt-auto py-4">
                 <div className="flex items-center gap-2 text-[12px] font-medium text-[var(--text-muted)]">
-                  <AgentAvatar agentId={activeAgent.id} size={22} />
-                  <span>{activeAgent.name} is leading this session</span>
+                  <AgentAvatar agentId={leadAgent.id} size={22} />
+                  <span>{leadAgent.name} is leading this session</span>
                 </div>
                 <h2 className="mt-3 text-2xl font-semibold tracking-tight md:text-3xl">
                   What should the team help decide?
@@ -1970,13 +2137,18 @@ export default function VibeHatchWizard() {
                               Open latest plan
                             </button>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={handleHatchPrompt}
-                              className="rounded-lg border border-[var(--input-border)] px-2.5 py-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-main)]"
-                            >
-                              Generate plan
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={handleHatchPrompt}
+                                disabled={!decisions.length}
+                                title={!decisions.length ? 'Record a decision before generating a plan' : 'Generate implementation plan'}
+                                className="rounded-lg border border-[var(--input-border)] px-2.5 py-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-main)] disabled:cursor-not-allowed disabled:opacity-45"
+                              >
+                                Generate plan
+                              </button>
+                              {!decisions.length && <span className="self-center text-[11px] text-[var(--text-dim)]">Record a decision first</span>}
+                            </>
                           )}
                         </div>
                       )}
@@ -2299,9 +2471,17 @@ export default function VibeHatchWizard() {
       return <p className="text-[13px] text-[var(--text-muted)]">No plan content in this checkpoint.</p>;
     }
     if (activePreviewTab === 'spec') {
+      const displayText = cleanMarkdownForDisplay(currentPromptContent);
+      if (planViewMode === 'raw') {
+        return (
+          <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-[var(--glass-border)] bg-[var(--code-bg)] p-4 font-mono text-[12px] leading-relaxed text-[var(--text-main)]">
+            {displayText}
+          </pre>
+        );
+      }
       return (
-        <div className="whitespace-pre-wrap rounded-lg border border-[var(--glass-border)] bg-[var(--code-bg)] p-4 text-[13px] leading-relaxed text-[var(--text-main)]">
-          {cleanMarkdownForDisplay(currentPromptContent)}
+        <div className="rounded-lg border border-[var(--glass-border)] bg-[var(--code-bg)] p-4">
+          <MarkdownView text={displayText} />
         </div>
       );
     }
@@ -2545,7 +2725,7 @@ export default function VibeHatchWizard() {
             {showPlanDetail && (
               <div className="space-y-4 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[12px] text-[var(--text-muted)]">Owner Team · {versions.length} checkpoint{versions.length === 1 ? '' : 's'}</div>
+                  <div className="text-[12px] text-[var(--text-muted)]">{versions.length} checkpoint{versions.length === 1 ? '' : 's'} · saved in this browser</div>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={copyToClipboard} className="rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[12px] text-[var(--text-main)] hover:bg-[var(--choice-hover)]">
                       {copied ? 'Copied' : 'Copy'}
@@ -2565,6 +2745,7 @@ export default function VibeHatchWizard() {
                         type="button"
                         onClick={() => { setCurrentVersionIdx(idx); setSelectedFile(null); setActivePreviewTab('spec'); }}
                         aria-pressed={currentVersionIdx === idx}
+                        title={idx === 0 ? 'Initial plan' : `Revision ${idx}`}
                         className={`rounded-md border px-2 py-1 font-mono text-[11px] ${currentVersionIdx === idx ? 'border-[var(--accent-text)] text-[var(--text-main)]' : 'border-[var(--input-border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}
                       >
                         v{idx + 1}
@@ -2573,16 +2754,32 @@ export default function VibeHatchWizard() {
                   </div>
                 )}
 
-                <div className="flex w-fit items-center gap-1 rounded-lg border border-[var(--glass-border)] bg-[var(--bg-elevated)] p-1" role="group" aria-label="Plan view">
-                  <button type="button" onClick={() => setActivePreviewTab('spec')} aria-pressed={activePreviewTab === 'spec'} className={`rounded-md px-2.5 py-1 text-[12px] ${activePreviewTab === 'spec' ? 'bg-[var(--btn-primary-bg)] font-medium text-[var(--btn-primary-fg)]' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>
-                    Spec Sheet
-                  </button>
-                  <button type="button" onClick={() => { setActivePreviewTab('workspace'); setSelectedFile(null); }} aria-pressed={activePreviewTab === 'workspace'} className={`rounded-md px-2.5 py-1 text-[12px] ${activePreviewTab === 'workspace' ? 'bg-[var(--btn-primary-bg)] font-medium text-[var(--btn-primary-fg)]' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>
-                    File Explorer
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex w-fit items-center gap-1 rounded-lg border border-[var(--glass-border)] bg-[var(--bg-elevated)] p-1" role="group" aria-label="Plan view">
+                    <button type="button" onClick={() => setActivePreviewTab('spec')} aria-pressed={activePreviewTab === 'spec'} className={`rounded-md px-2.5 py-1 text-[12px] ${activePreviewTab === 'spec' ? 'bg-[var(--btn-primary-bg)] font-medium text-[var(--btn-primary-fg)]' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>
+                      Spec Sheet
+                    </button>
+                    <button type="button" title="Files embedded in this plan Markdown (<file> blocks)" onClick={() => { setActivePreviewTab('workspace'); setSelectedFile(null); }} aria-pressed={activePreviewTab === 'workspace'} className={`rounded-md px-2.5 py-1 text-[12px] ${activePreviewTab === 'workspace' ? 'bg-[var(--btn-primary-bg)] font-medium text-[var(--btn-primary-fg)]' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>
+                      Files
+                    </button>
+                  </div>
+                  {activePreviewTab === 'spec' && (
+                    <button
+                      type="button"
+                      onClick={() => setPlanViewMode((mode) => mode === 'rendered' ? 'raw' : 'rendered')}
+                      className="rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                    >
+                      {planViewMode === 'rendered' ? 'Raw' : 'Rendered'}
+                    </button>
+                  )}
                 </div>
 
                 {renderPlanBody()}
+                {activePreviewTab === 'workspace' && (
+                  <p className="text-[11px] leading-relaxed text-[var(--text-dim)]">
+                    Files are parsed from this plan’s Markdown. This view does not open or change local project files.
+                  </p>
+                )}
 
                 <form onSubmit={handleRefinePrompt} className="space-y-2 border-t border-[var(--glass-border)] pt-4">
                   <label htmlFor="plan-refinement" className="block text-[12px] font-medium text-[var(--text-muted)]">Refine this plan</label>
@@ -2613,13 +2810,10 @@ export default function VibeHatchWizard() {
     );
   };
 
-  const viewTitles = { work: 'Work', decisions: 'Decisions', plans: 'Plans', tasks: 'Tasks', team: 'Team room', budgets: 'Budgets' };
+  const viewTitles = { work: 'Work', team: 'Room', budgets: 'Budgets' };
   const navItems = [
-    { id: 'work', label: 'Work', icon: 'document' },
-    { id: 'decisions', label: 'Decisions', icon: 'idea' },
-    { id: 'plans', label: 'Plans', icon: 'file' },
-    { id: 'tasks', label: 'Tasks', icon: 'bolt', badge: needsYouCount },
-    { id: 'team', label: 'Team', icon: 'chatbot' },
+    { id: 'work', label: 'Work', icon: 'document', badge: needsYouCount },
+    { id: 'team', label: 'Room', icon: 'chatbot' },
     { id: 'budgets', label: 'Budgets', icon: 'chart' },
   ];
 
@@ -2687,7 +2881,7 @@ export default function VibeHatchWizard() {
 
         <nav className="flex-1 overflow-y-auto p-2.5" aria-label="Workspace navigation">
           <div className="space-y-0.5">
-            {navItems.slice(0, 4).map((item) => (
+            {navItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -2697,47 +2891,15 @@ export default function VibeHatchWizard() {
               >
                 <SvgIcon name={item.icon} className="h-4 w-4 shrink-0" />
                 <span>{item.label}</span>
-                {item.id === 'tasks' && item.badge > 0 && (
+                {item.badge > 0 && (
                   <span className="ml-auto rounded-full bg-[var(--tone-warning-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tone-warning-fg)]">{item.badge}</span>
                 )}
-              </button>
-            ))}
-          </div>
-          <div className="my-3 border-t border-[var(--glass-border)]" />
-          <div className="space-y-0.5">
-            {navItems.slice(4).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={activeView === item.id ? 'page' : undefined}
-                onClick={() => { setActiveView(item.id); setWorkFilter('all'); setIsSidebarOpen(false); }}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${activeView === item.id ? 'bg-[var(--choice-hover)] font-medium text-[var(--text-main)]' : 'text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]'}`}
-              >
-                <SvgIcon name={item.icon} className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
               </button>
             ))}
           </div>
         </nav>
 
         <div className="space-y-2 border-t border-[var(--glass-border)] p-3">
-          <div className="rounded-lg border border-[var(--glass-border)] bg-[var(--choice-bg)] p-2.5">
-            <p className="text-[11px] font-medium text-[var(--text-main)]">Session-only workspace</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
-              Chats and plans are lost on reload. Decisions, tasks, keys, and settings stay in this browser.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[12px] text-[var(--text-muted)] transition-colors hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]"
-          >
-            <span>Appearance</span>
-            <span className="flex items-center gap-1.5 font-medium text-[var(--text-main)]">
-              <SvgIcon name={theme === 'dark' ? 'sun' : 'moon'} className="h-3.5 w-3.5 shrink-0" />
-              <span>{theme === 'dark' ? 'Opal' : 'Void'}</span>
-            </span>
-          </button>
           <button
             type="button"
             onClick={() => { setSettingsView('connection'); setIsModalOpen(true); setIsSidebarOpen(false); }}
@@ -2746,7 +2908,10 @@ export default function VibeHatchWizard() {
             <SvgIcon name="settings" className="h-4 w-4 shrink-0" />
             <span>AI setup</span>
           </button>
-          <p className="px-1 pt-1 text-[11px] text-[var(--text-dim)]">© 2026 ChickenRice Studio</p>
+          {workspaceStorageError && (
+            <p role="alert" className="px-1 text-[11px] leading-relaxed text-[var(--tone-error-fg)]">{workspaceStorageError}</p>
+          )}
+          <p className="px-1 pt-1 text-[11px] text-[var(--text-dim)]">Saved in this browser · © 2026 ChickenRice Studio</p>
         </div>
       </aside>
 
@@ -2769,12 +2934,6 @@ export default function VibeHatchWizard() {
             )}
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <span
-              className="hidden rounded-full border border-[var(--glass-border)] px-2.5 py-1 text-[11px] text-[var(--text-muted)] sm:inline"
-              title="Projects, chats, and plans are kept in this tab only. Decisions, tasks, keys, and settings save in this browser."
-            >
-              Session-only
-            </span>
             {activeView !== 'team' && !isFreshWork && (
               <button
                 type="button"
@@ -2813,7 +2972,18 @@ export default function VibeHatchWizard() {
                   {customKeys[provider] ? `${PROVIDER_LABELS[provider] || provider} connected` : 'BYOK'}
                 </span>
               </div>
-              <button type="button" onClick={() => setIsModalOpen(false)} aria-label="Close settings" className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]">✕</button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="flex items-center gap-1.5 rounded-lg border border-[var(--glass-border)] px-2 py-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                  title="Switch appearance"
+                >
+                  <SvgIcon name={theme === 'dark' ? 'sun' : 'moon'} className="h-3.5 w-3.5" />
+                  <span>{theme === 'dark' ? 'Opal' : 'Void'}</span>
+                </button>
+                <button type="button" onClick={() => setIsModalOpen(false)} aria-label="Close settings" className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]">✕</button>
+              </div>
             </div>
 
             <div className="border-b border-[var(--glass-border)] px-4 py-2.5 sm:px-5">

@@ -6,11 +6,11 @@ The interaction model takes cues from [Paperclip](https://github.com/paperclipai
 
 ## Information architecture
 
-- **Left sidebar**: project switcher, primary navigation (`Work`, `Decisions`, `Plans`, `Tasks`, `Team`, `Budgets`), appearance toggle, settings, and a plain session-only notice.
-- **Main area**: selected view. `Work` is the default and combines plans, decisions, and tasks into one queue. Fresh projects show one composer and starter prompts instead of an empty dashboard.
-- **Work-item detail**: opens on selecting a row as a side panel on desktop and a full-screen panel on mobile. It holds Overview content (decision, task criteria/history, or plan document) and the relevant actions.
-- **Team room**: the council conversation. Council phases remain `Initial view`, `Cross-examination`, and `Council decision`. Plan generation stays a separate action.
-- **Settings**: Connections and Team roles remain distinct tabs in the full-screen settings sheet. Room settings (project memory, discussion parameters, plan context) are a contextual drawer from the Team room.
+- **Left sidebar**: project switcher, primary navigation (`Work`, `Room`, `Budgets`), and AI setup. Appearance is folded into Settings. Keep navigation to these few nouns; type is visible in the Work queue rather than as separate primary destinations.
+- **Main area**: selected view. `Work` is the default and combines plans, decisions, and tasks into one queue. Fresh projects show the quick-connect card when no roles are connected, otherwise one composer and starter prompts.
+- **Work-item detail**: opens on selecting a row as a side panel on wide desktop (≥1280px) and an overlay/full-screen panel below that. It holds Overview content (decision, task criteria/history, or plan document) and the relevant actions.
+- **Room**: the council conversation. Atlas leads the room; the composer shows the current addressee (`To Mira`, etc.). Council phases remain `Initial view`, `Cross-examination`, and `Council decision`. Plan generation stays a separate action.
+- **Settings**: Connections and Team roles remain distinct tabs in the full-screen settings sheet. Room settings (project memory, discussion parameters, plan context) are a contextual drawer from the Room.
 
 ## Visual system
 
@@ -40,12 +40,12 @@ Each council role has an original minimal bot-face glyph plus an identity tint:
 
 ## Interaction rules
 
-- **Fresh room**: when no roles are connected, show an inline quick-connect card (provider, API key, Connect and start) instead of a disabled composer. Saving the key assigns that provider and model to all four roles and focuses the composer. One composer is the primary action after connection. Choosing a starter fills and focuses the composer without sending.
-- **Council**: single-role and council sends share one composer. `Ask council` is the primary button and shows the request estimate. Partial role failures preserve successful replies and show an inline note.
-- **Plans**: generation is bound to the project that started it. Switching projects never moves a delayed result into another project. The project switcher indicates background generation.
+- **Fresh room**: when no roles are connected, show an inline quick-connect card (provider, API key, Connect and start) instead of a disabled composer. Saving the key assigns that provider and model to all four roles and focuses the composer. One composer is the primary action after connection. Starter prompts route to the full council by default when roles are ready; with no roles, choosing a starter fills and focuses the composer.
+- **Council**: single-role and council sends share one composer. `Ask council` is the primary accent button and shows the request estimate. Still show the council model summary (`N models · M providers`, warning when all roles share one). Partial role failures preserve successful replies and show an inline note.
+- **Plans**: generation is gated until at least one decision is recorded; disabled buttons explain why. Plan generation is bound to the project that started it. Switching projects never moves a delayed result into another project. The project switcher indicates background generation. Plans separate confirmed requirements and recorded decisions from assumptions to validate and open questions. The Spec Sheet renders Markdown with a Raw toggle.
 - **Tasks**: a task is proposed, then explicitly approved, then moved manually through `working → review → done` (or rejected/re-proposed). Approval never starts an agent; the UI states this.
 - **Decisions**: recording opens a titled dialog instead of a browser prompt. A recorded decision links to its handoff preview.
-- **Trust**: projects, chats, and plans are session-only unless persistence is implemented. Label that clearly and warn before unload when session work exists. Decisions, tasks, keys, and settings stay in browser storage.
+- **Trust**: projects, chats, plan versions, detailed visible state, decisions, and tasks are stored in this browser (`vibe_hatch_workspace_v1`, `vibe_hatch_work_<project>`, `vibe_hatch_decisions_<project>`). BYOK keys stay browser-local and are never sent except with user-initiated requests. If storage fails, show one clear inline error rather than duplicate session-only notices. Plan files are parsed from Markdown and never touch local files.
 
 ## Visual verification
 

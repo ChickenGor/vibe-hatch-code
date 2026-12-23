@@ -71,6 +71,8 @@ body {
   --btn-primary-bg: #f2f2f4;
   --btn-primary-fg: #111114;
   --btn-primary-border: #f2f2f4;
+  --accent-solid-bg: #9bc87d;
+  --accent-solid-fg: #10140d;
 
   --tone-neutral-bg: rgba(255, 255, 255, 0.06);
   --tone-neutral-fg: #c7c7d1;
@@ -125,6 +127,8 @@ body {
   --btn-primary-bg: #18181b;
   --btn-primary-fg: #ffffff;
   --btn-primary-border: #18181b;
+  --accent-solid-bg: #2f6b3a;
+  --accent-solid-fg: #ffffff;
 
   --tone-neutral-bg: rgba(24, 24, 27, 0.06);
   --tone-neutral-fg: #3f3f46;

@@ -1,7 +1,7 @@
 import './globals.css';
 
 export const metadata = {
-  title: 'Vibe Hatch Code — AI Project Council',
+  title: 'Vibe Hatch Code — AI Product Team Workspace',
   description: 'Stress-test product and technical decisions with an AI team, then create an actionable build plan.',
   // Tell the browser to use our hatching egg emoji as the official website favicon!
   icons: {

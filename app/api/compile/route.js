@@ -14,7 +14,7 @@ import { SUPPORTED_COUNCIL_PROVIDERS } from '../../../lib/council-validation';
 export const maxDuration = 120;
 
 const implementationPlanSystem = `Write a complete, standalone implementation plan in raw Markdown. Use these sections:
-1. Project goal and confirmed requirements
+1. Project goal, explicitly agreed requirements, and recorded decisions
 2. User flows, including relevant failure and recovery paths
 3. Non-goals
 4. Architecture and rationale, including trade-offs
@@ -24,8 +24,8 @@ const implementationPlanSystem = `Write a complete, standalone implementation pl
 8. Testing
 9. Deployment and rollback
 10. Risks, remaining council dissent, and evidence that would change the recommendation
-11. Assumptions and open questions
-Ground the plan in the supplied project context. Distinguish confirmed requirements from assumptions, proposed tasks, and council recommendations. A project may have no recorded decisions. Avoid inventing a stack, repository structure, or decisions as established facts.
+11. Assumptions to validate, and open questions
+Ground the plan only in the supplied project context. Requirements may be listed as confirmed only when the founder explicitly stated or accepted them in that context. Never place model speculation, council comments, or unvalidated claims under confirmed requirements. If no requirement is explicit, write "No confirmed requirements yet" and move inferred needs to Assumptions to validate with a concrete validation step for each. Put unresolved choices under Open questions. A project may have no recorded decisions; do not invent decisions, a stack, or repository structure as established facts.
 When revising, use the supplied Markdown as the baseline, apply the requested changes and their consequences throughout the document, and retain relevant unchanged details. Return the entire document every time. Do not return a diff, summary, or conversational preamble.`;
 
 async function compileImplementationPlan(body, signal) {

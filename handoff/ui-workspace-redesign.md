@@ -26,7 +26,10 @@ Moved the shell from a chat-first workspace to a task/decision-first hybrid insp
 - Recording a decision now uses a titled dialog instead of `window.prompt` and opens the decision detail with handoff copy/download preview.
 - Plan generation is tracked per project in `compilingProjects`. A delayed result is written to the initiating project’s version map and only updates the active view if the user is still on that project.
 - Delayed chat and council replies route to the initiating project’s conversation rather than the active project after a switch.
-- Session-only truth is shown in the sidebar and header, and `beforeunload` warns when session work exists. Projects, chats, and plans are still not persisted.
+- Workspace persistence is now browser-local under `vibe_hatch_workspace_v1` for projects, active project, chats, plan versions, and checkpoints. Session-only duplicate notices and the beforeunload warning were removed; storage failures surface one inline message.
+- Sidebar navigation is reduced to Work, Room, and Budgets; AI setup stays at the bottom and Appearance moved into the Settings header. Work combines plans, decisions, and tasks.
+- Starter prompts now route to the full council when roles are connected. Team room header shows Atlas as session lead; composer addressee remains the selected role. Team header shows model diversity (`N models`, warning when all roles share one).
+- Plan generation is gated until a decision is recorded, with disabled-button explanations. Compile system prompt now separates confirmed requirements from assumptions/open questions. Plan Spec Sheet renders Markdown with a Raw toggle; Files tab is clearly scoped to Markdown-embedded files.
 - Agent avatars appear in message rows, composer recipient pills, active-agent headers, council progress rows, work-queue owner cells, decision/task detail owners, and settings role rows. Accent tints are defined in CSS variables per theme.
 - Legacy free-tier quota display/modal and prompt-parameters modal were removed from the UI. Prompt-mode/detail/agent state remains in code but no longer appears as visible controls; tech context and Red Team remain under Room settings.
 
@@ -42,4 +45,5 @@ Moved the shell from a chat-first workspace to a task/decision-first hybrid insp
 - Plan → task proposal and plan-version linking are still pending the backend contract. Task schema/UI already has a `sourcePlanVersion` display slot but no generator yet.
 - New project and rename project still use browser prompts.
 - Council/chat loading state is still global while running; only plan generation is per-project.
-- Persistence decision remains open (browser-local or server-side); UI currently labels the limitation.
+- Persistence is now browser-local for projects, chats, plans, and checkpoints. A server-side store is still a separate product/backend decision.
+- Review follow-ups not yet addressed: checkpoint change notes/diff view, Atlas strongest-model guidance (product/provider configuration), mobile composer/plan drawer polish, and verifying finished council/plan/error states in a live browser.
