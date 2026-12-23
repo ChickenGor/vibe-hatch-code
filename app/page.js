@@ -1,6 +1,5 @@
 "use client";
 import { useState, useEffect, useRef } from 'react';
-import confetti from 'canvas-confetti';
 import Editor from '@monaco-editor/react';
 import { buildStructuredHandoff } from '../lib/build-handoff';
 import ProjectWork from './project-work';
@@ -314,16 +313,16 @@ const FileNode = ({ node, onSelectFile, selectedFile, openFolders, toggleFolder 
       <div className="pl-2.5">
         <button
           onClick={() => toggleFolder(node.path)}
-          className="flex items-center gap-1.5 py-1 text-xs text-zinc-400 hover:text-white transition w-full text-left font-mono cursor-pointer"
+          className="flex w-full items-center gap-1.5 rounded-md py-1 text-left font-mono text-[12px] text-[var(--text-muted)] transition-colors hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]"
         >
-          <span className="text-[9px] text-zinc-500">{isOpen ? '▼' : '▶'}</span>
-          <span className="flex items-center gap-1.5">
-            <SvgIcon name="folder" className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-            <span>{node.name}</span>
+          <span className="w-3 text-[10px] text-[var(--text-dim)]">{isOpen ? '▼' : '▶'}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <SvgIcon name="folder" className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{node.name}</span>
           </span>
         </button>
         {isOpen && (
-          <div className="border-l border-zinc-800 ml-1.5 pl-1.5 space-y-0.5">
+          <div className="ml-1.5 space-y-0.5 border-l border-[var(--glass-border)] pl-1.5">
             {Object.values(node.children).map((child) => (
               <FileNode
                 key={child.path}
@@ -344,15 +343,15 @@ const FileNode = ({ node, onSelectFile, selectedFile, openFolders, toggleFolder 
   return (
     <button
       onClick={() => onSelectFile(node.path)}
-      className={`flex items-center gap-1.5 py-1 pl-4 text-xs font-mono transition w-full text-left rounded-lg truncate cursor-pointer ${
-        active 
-          ? 'bg-emerald-500/10 text-emerald-400 font-semibold' 
-          : 'text-zinc-500 hover:text-zinc-300'
+      className={`flex w-full items-center gap-1.5 truncate rounded-md py-1 pl-4 text-left font-mono text-[12px] transition-colors ${
+        active
+          ? 'bg-[var(--choice-hover)] font-medium text-[var(--text-main)]'
+          : 'text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]'
       }`}
     >
-      <span className="flex items-center gap-1.5 truncate">
-        <SvgIcon name="file" className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-        <span>{node.name}</span>
+      <span className="flex min-w-0 items-center gap-1.5 truncate">
+        <SvgIcon name="file" className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{node.name}</span>
       </span>
     </button>
   );
@@ -371,7 +370,7 @@ const TECH_OPTIONS = [
 ];
 
 
-const analyzePromptQuality = (promptText, mode, detail, agent, stack, dbRequirement) => {
+const analyzePromptQuality = (promptText, mode, detail) => {
   if (!promptText) return null;
   
   const hasRules = promptText.toLowerCase().includes('execution rules') || promptText.toLowerCase().includes('agent execution');
@@ -383,8 +382,8 @@ const analyzePromptQuality = (promptText, mode, detail, agent, stack, dbRequirem
   const grades = {
     architecture: detail === 'compact' ? 'Good' : 'Excellent',
     scope: hasScope && hasRules ? 'Excellent' : hasScope ? 'Good' : 'Fair',
-    database: dbRequirement === 'none' ? 'Not Applicable' : (hasDb ? 'Excellent' : 'Fair'),
-    security: dbRequirement === 'none' ? 'Not Applicable' : (hasSecurity ? 'Excellent' : 'Fair'),
+    database: hasDb ? 'Excellent' : 'Fair',
+    security: hasSecurity ? 'Excellent' : 'Fair',
     token: detail === 'compact' ? 'Excellent' : detail === 'balanced' ? 'Good' : 'Fair',
     verification: hasVerification ? 'Excellent' : 'Fair',
   };
@@ -534,6 +533,61 @@ const DECISION_STARTERS = [
   { label: 'What could go wrong?', prompt: 'What could go wrong with this plan? Challenge its assumptions, risks, and edge cases.' },
 ];
 
+const TASK_TRANSITIONS = {
+  proposed: ['approved', 'rejected'],
+  approved: ['working', 'rejected'],
+  working: ['review'],
+  review: ['done', 'working'],
+  done: [],
+  rejected: ['proposed'],
+};
+
+const TASK_STATUS_META = {
+  proposed: { label: 'Proposed', tone: 'warning' },
+  approved: { label: 'Approved', tone: 'info' },
+  working: { label: 'Working', tone: 'info' },
+  review: { label: 'In review', tone: 'warning' },
+  done: { label: 'Done', tone: 'success' },
+  rejected: { label: 'Rejected', tone: 'error' },
+};
+
+const TASK_ACTION_LABELS = {
+  approved: 'Approve task',
+  working: 'Start work',
+  review: 'Submit for review',
+  done: 'Accept completion',
+  rejected: 'Reject',
+  proposed: 'Re-propose',
+};
+
+const StatusPill = ({ label, tone = 'neutral' }) => (
+  <span
+    className="inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap"
+    style={{ backgroundColor: `var(--tone-${tone}-bg)`, color: `var(--tone-${tone}-fg)` }}
+  >
+    {label}
+  </span>
+);
+
+const formatWorkTime = (value) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  const diff = Date.now() - date.getTime();
+  if (diff >= 0 && diff < 60000) return 'Just now';
+  if (diff >= 0 && diff < 3600000) return `${Math.max(1, Math.floor(diff / 60000))}m ago`;
+  if (diff >= 0 && diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+
+const getPlanTitle = (markdown, index) => {
+  const heading = String(markdown || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .find((line) => line.startsWith('# '));
+  return heading ? heading.replace(/^#\s+/, '').slice(0, 90) : `Implementation plan v${index + 1}`;
+};
+
 const agentInstruction = (agent) => {
   if (!agent) return '';
   return `You are ${agent.name}, the ${agent.role} in an AI product team. ${agent.summary} Speak from this role, refer to concrete trade-offs, and end with the single most useful next question or action. You are one participant in a project room; do not claim to have completed work you have not done.`;
@@ -542,7 +596,6 @@ const agentInstruction = (agent) => {
 export default function VibeHatchWizard() {
   // Theme state
   const [theme, setTheme] = useState('dark');
-  const [isBannerVisible, setIsBannerVisible] = useState(true);
   const [activeAgentId, setActiveAgentId] = useState('atlas');
   const [decisions, setDecisions] = useState([]);
   const [projectContext, setProjectContext] = useState('');
@@ -562,7 +615,7 @@ export default function VibeHatchWizard() {
   const [isCouncilLoading, setIsCouncilLoading] = useState(false);
   
   // Prompt compilation states
-  const [isCompiling, setIsCompiling] = useState(false);
+  const [compilingProjects, setCompilingProjects] = useState({});
   const [versions, setVersions] = useState([]);
   const [currentVersionIdx, setCurrentVersionIdx] = useState(-1);
   const [refinementInput, setRefinementInput] = useState('');
@@ -578,7 +631,6 @@ export default function VibeHatchWizard() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [settingsView, setSettingsView] = useState('connection');
   const [sessionsLeft, setSessionsLeft] = useState(1);
-  const [isLimitModalOpen, setIsLimitModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [copied, setCopied] = useState(false);
   const [handoffCopied, setHandoffCopied] = useState(false);
@@ -587,7 +639,7 @@ export default function VibeHatchWizard() {
   const [promptDetail, setPromptDetail] = useState('balanced');
   const [agentType, setAgentType] = useState('generic');
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Project rooms — each keeps its own conversation and compiled plans.
   const [folders, setFolders] = useState(["My first project"]);
@@ -641,15 +693,25 @@ export default function VibeHatchWizard() {
   const [temperature, setTemperature] = useState(0.2);
   const [maxTokens, setMaxTokens] = useState(4000);
   const [systemNudge, setSystemNudge] = useState("");
-  const [isParamsOpen, setIsParamsOpen] = useState(false);
   const [byokRequestsToday, setByokRequestsToday] = useState(0);
   const [byokSafetyBudget, setByokSafetyBudget] = useState(50);
   const [byokTokensToday, setByokTokensToday] = useState(0);
   const [byokTokenBudget, setByokTokenBudget] = useState(100000);
-  const [lastResponseTokens, setLastResponseTokens] = useState(null);
 
-  // UI state: Collapsible Prompt Preview Panel
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  // Workspace navigation and work queue state
+  const [activeView, setActiveView] = useState('work');
+  const [workFilter, setWorkFilter] = useState('all');
+  const [selectedWorkItem, setSelectedWorkItem] = useState(null);
+  const [workData, setWorkData] = useState({ memory: '', tasks: [] });
+  const [workStorageError, setWorkStorageError] = useState('');
+  const [isNewTaskOpen, setIsNewTaskOpen] = useState(false);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskCriteria, setNewTaskCriteria] = useState('');
+  const [newTaskOwner, setNewTaskOwner] = useState('kai');
+  const [decisionModalOpen, setDecisionModalOpen] = useState(false);
+  const [decisionTitle, setDecisionTitle] = useState('');
+
+  // Plan detail uses the existing document viewer tabs
   const [activePreviewTab, setActivePreviewTab] = useState('spec');
   const [selectedFile, setSelectedFile] = useState(null);
   const [openFolders, setOpenFolders] = useState({});
@@ -657,7 +719,9 @@ export default function VibeHatchWizard() {
   // Time-of-day greeting
   const [greeting, setGreeting] = useState("Good morning");
 
+  const [lastResponseTokens, setLastResponseTokens] = useState(null);
   const messagesEndRef = useRef(null);
+  const activeFolderRef = useRef(activeFolder);
 
   // Determine local greeting
   useEffect(() => {
@@ -688,16 +752,58 @@ export default function VibeHatchWizard() {
     }
   }, [activeFolder]);
 
+  useEffect(() => {
+    activeFolderRef.current = activeFolder;
+  }, [activeFolder]);
+
+  // Project memory and tasks live inside the existing browser-local work record.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`vibe_hatch_work_${encodeURIComponent(activeFolder)}`) || 'null');
+      if (saved && typeof saved.memory === 'string' && Array.isArray(saved.tasks)) {
+        setWorkData({ memory: saved.memory, tasks: saved.tasks });
+      } else {
+        setWorkData({ memory: '', tasks: [] });
+      }
+      setWorkStorageError('');
+    } catch {
+      setWorkData({ memory: '', tasks: [] });
+      setWorkStorageError('Saved workspace could not be loaded.');
+    }
+  }, [activeFolder]);
+
+  useEffect(() => {
+    const taskLines = workData.tasks
+      .map((task) => `${task.title} — ${task.owner}, ${task.status}. Acceptance: ${task.criteria}`)
+      .join('\n');
+    setProjectContext(`Project memory (user-maintained context):\n${workData.memory}\n\nTasks:\n${taskLines}`);
+  }, [workData]);
+
+  // Projects, chats, and plans are still session-only; warn before losing them.
+  useEffect(() => {
+    const hasSessionWork = conversation.some((message) => message.role === 'user')
+      || versions.length > 0
+      || folders.length > 1;
+    if (!hasSessionWork) return undefined;
+    const warnBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [conversation, versions.length, folders.length]);
+
   const activeAgent = STUDIO_AGENTS.find((agent) => agent.id === activeAgentId) || STUDIO_AGENTS[0];
   // Live-fetched provider models when available; built-in presets are only a fallback.
   const effectiveModels = (providerId) => (liveModels[providerId]?.length ? liveModels[providerId] : (PROVIDER_MODELS[providerId] || []));
+  const isCompiling = Boolean(compilingProjects[activeFolder]);
   const activeRoleAssignment = roleAssignments[activeAgent.id] || { provider, modelId };
   const activeRoleProvider = activeRoleAssignment.provider || provider;
   const activeRoleModelId = activeRoleAssignment.modelId || modelId;
-  const hasConnectedRole = STUDIO_AGENTS.some((agent) => {
+  const connectedRoleCount = STUDIO_AGENTS.filter((agent) => {
     const assignment = roleAssignments[agent.id];
     return assignment?.provider === 'ollama' || Boolean(customKeys[assignment?.provider]);
-  });
+  }).length;
   const getRoleModelLabel = (agentId) => {
     const assignment = roleAssignments[agentId];
     const model = effectiveModels(assignment?.provider).find((item) => item.id === assignment?.modelId);
@@ -706,11 +812,17 @@ export default function VibeHatchWizard() {
   const studioNudge = [systemNudge, agentInstruction(activeAgent), projectContext].filter(Boolean).join('\n\n');
 
   const recordDecision = () => {
-    const title = window.prompt('What decision did the team make?');
-    if (!title?.trim()) return;
+    setDecisionTitle('');
+    setDecisionModalOpen(true);
+  };
+
+  const submitDecision = (event) => {
+    event.preventDefault();
+    const title = decisionTitle.trim();
+    if (!title) return;
     const nextDecision = {
       id: `${Date.now()}`,
-      title: title.trim(),
+      title,
       owner: activeAgent.name,
       createdAt: new Date().toLocaleDateString(),
     };
@@ -719,7 +831,49 @@ export default function VibeHatchWizard() {
       localStorage.setItem(`vibe_hatch_decisions_${encodeURIComponent(activeFolder)}`, JSON.stringify(updated));
       return updated;
     });
-    setIsPreviewOpen(true);
+    setDecisionModalOpen(false);
+    setDecisionTitle('');
+    setSelectedWorkItem({ type: 'decision', id: nextDecision.id });
+  };
+
+  const updateWorkData = (updater) => {
+    const next = typeof updater === 'function' ? updater(workData) : updater;
+    try {
+      localStorage.setItem(`vibe_hatch_work_${encodeURIComponent(activeFolder)}`, JSON.stringify(next));
+      setWorkStorageError('');
+    } catch {
+      setWorkStorageError('Could not save workspace. Browser storage may be full.');
+    }
+    setWorkData(next);
+  };
+
+  const createTask = (event) => {
+    event.preventDefault();
+    if (!newTaskTitle.trim() || !newTaskCriteria.trim()) return;
+    const task = {
+      id: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}`,
+      title: newTaskTitle.trim(),
+      criteria: newTaskCriteria.trim(),
+      owner: newTaskOwner,
+      status: 'proposed',
+      history: [{ status: 'proposed', at: new Date().toISOString() }],
+    };
+    updateWorkData((current) => ({ ...current, tasks: [...current.tasks, task] }));
+    setNewTaskTitle('');
+    setNewTaskCriteria('');
+    setIsNewTaskOpen(false);
+    setSelectedWorkItem({ type: 'task', id: task.id });
+  };
+
+  const updateTaskStatus = (taskId, status) => {
+    updateWorkData((current) => ({
+      ...current,
+      tasks: current.tasks.map((task) => (
+        task.id === taskId
+          ? { ...task, status, history: [...(task.history || []), { status, at: new Date().toISOString() }] }
+          : task
+      )),
+    }));
   };
 
   const toggleFolder = (folderPath) => {
@@ -862,11 +1016,13 @@ export default function VibeHatchWizard() {
 
     // Load selected folder
     setActiveFolder(targetFolder);
+    setSelectedWorkItem(null);
     setConversation(folderChats[targetFolder] || [
       { role: 'assistant', content: `Welcome to ${targetFolder}. Tell the team what outcome you want to build.` }
     ]);
     setVersions(folderVersions[targetFolder] || []);
     setCurrentVersionIdx(folderVersionIdx[targetFolder] ?? -1);
+    setIsSidebarOpen(false);
   };
 
   const handleAddFolder = () => {
@@ -874,21 +1030,31 @@ export default function VibeHatchWizard() {
     if (name && name.trim()) {
       const folderName = name.trim();
       if (!folders.includes(folderName)) {
+        const newGreeting = [
+          { role: 'assistant', content: `Welcome to ${folderName}. Tell the team what outcome you want to build.` }
+        ];
         setFolders(prev => [...prev, folderName]);
         setFolderChats(prev => ({
           ...prev,
-          [folderName]: [
-            { role: 'assistant', content: `Welcome to ${folderName}. Tell the team what outcome you want to build.` }
-          ]
+          [activeFolder]: conversation,
+          [folderName]: newGreeting,
         }));
         setFolderVersions(prev => ({
           ...prev,
+          [activeFolder]: versions,
           [folderName]: []
         }));
         setFolderVersionIdx(prev => ({
           ...prev,
+          [activeFolder]: currentVersionIdx,
           [folderName]: -1
         }));
+        setActiveFolder(folderName);
+        setSelectedWorkItem(null);
+        setConversation(newGreeting);
+        setVersions([]);
+        setCurrentVersionIdx(-1);
+        setIsSidebarOpen(false);
       }
     }
   };
@@ -906,6 +1072,7 @@ export default function VibeHatchWizard() {
     setFolderVersions((current) => ({ ...current, [projectName]: current[previousName], [previousName]: undefined }));
     setFolderVersionIdx((current) => ({ ...current, [projectName]: current[previousName], [previousName]: undefined }));
     setActiveFolder(projectName);
+    setSelectedWorkItem(null);
   };
 
   const toggleTheme = () => {
@@ -980,11 +1147,21 @@ export default function VibeHatchWizard() {
   };
 
   const reqStatus = getRequirementStatus();
-  const readyToHatch = reqStatus.idea && reqStatus.platform;
-  const isAiReady = conversation.length > 1 && conversation[conversation.length - 1].content.includes('[READY_TO_HATCH]');
+
+  const appendMessageForProject = (project, message) => {
+    if (activeFolderRef.current === project) {
+      setConversation((current) => [...current, message]);
+    } else {
+      setFolderChats((current) => ({
+        ...current,
+        [project]: [...(current[project] || []), message],
+      }));
+    }
+  };
 
   const handleSendMessage = async (e, directText = null) => {
     if (e) e.preventDefault();
+    const projectAtStart = activeFolder;
     const promptText = directText || chatInput;
     if (!promptText.trim() || isLoading) return;
     if (activeRoleProvider !== 'ollama' && !customKeys[activeRoleProvider]) {
@@ -1020,11 +1197,11 @@ export default function VibeHatchWizard() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to get chat response.');
 
-      setConversation(prev => [...prev, { role: 'assistant', agentId: activeAgent.id, provider: activeRoleProvider, modelId: activeRoleModelId, content: data.result }]);
+      appendMessageForProject(projectAtStart, { role: 'assistant', agentId: activeAgent.id, provider: activeRoleProvider, modelId: activeRoleModelId, content: data.result });
       
       if (data.usage) {
         const totalUsed = data.usage.totalTokens || 0;
-        setLastResponseTokens(totalUsed);
+        if (activeFolderRef.current === projectAtStart) setLastResponseTokens(totalUsed);
         
         if (customKeys[activeRoleProvider]) {
           const today = new Date().toISOString().split('T')[0];
@@ -1041,13 +1218,14 @@ export default function VibeHatchWizard() {
         localStorage.setItem('vibe_hatch_byok_usage', JSON.stringify({ date: today, count: nextCount }));
       }
     } catch (err) {
-      setErrorMessage(err.message);
+      if (activeFolderRef.current === projectAtStart) setErrorMessage(err.message);
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleCouncilRound = async () => {
+    const projectAtStart = activeFolder;
     const question = chatInput.trim();
     if (!question || isCouncilLoading) return;
     const participants = STUDIO_AGENTS.map((agent) => {
@@ -1085,7 +1263,7 @@ export default function VibeHatchWizard() {
         const event = JSON.parse(line);
         if (event.type === 'reply') {
           const reply = event.reply;
-          setConversation((current) => [...current, { role: 'assistant', agentId: reply.roleId, provider: reply.provider, modelId: reply.modelId, councilRound: event.round, content: reply.content }]);
+          appendMessageForProject(projectAtStart, { role: 'assistant', agentId: reply.roleId, provider: reply.provider, modelId: reply.modelId, councilRound: event.round, content: reply.content });
         }
         if (event.type === 'complete') data = event.data;
         if (event.type === 'error') throw new Error(event.error);
@@ -1108,169 +1286,131 @@ export default function VibeHatchWizard() {
         const summarizer = data.summarizer || {};
         councilMessages.push({ role: 'assistant', agentId: summarizer.roleId || 'atlas', provider: summarizer.provider || roleAssignments.atlas?.provider, modelId: summarizer.modelId || roleAssignments.atlas?.modelId, isSummary: true, content: data.summary });
       }
-      setConversation((current) => [...current, ...councilMessages]);
-      setActiveAgentId('atlas');
-      setIsPreviewOpen(true);
+      councilMessages.forEach((message) => appendMessageForProject(projectAtStart, message));
+      if (activeFolderRef.current === projectAtStart) setActiveAgentId('atlas');
       const failureNotes = [];
       if (Array.isArray(data.failures) && data.failures.length) {
         failureNotes.push(`${data.failures.map((failure) => failure.name || failure.roleId).join(', ')} could not respond and were skipped.`);
       }
       if (!data.summary) failureNotes.push('The council summary could not be generated.');
-      if (failureNotes.length) setErrorMessage(failureNotes.join(' '));
+      if (failureNotes.length && activeFolderRef.current === projectAtStart) setErrorMessage(failureNotes.join(' '));
     } catch (error) {
-      setErrorMessage(error.message);
-      setChatInput(question);
+      if (activeFolderRef.current === projectAtStart) {
+        setErrorMessage(error.message);
+        setChatInput(question);
+      }
     } finally {
       setIsCouncilLoading(false);
     }
   };
 
-  const handleHatchPrompt = async () => {
-    if (conversation.filter(m => m.role === 'user').length === 0) {
-      setErrorMessage("Please type some ideas to get started first!");
+  const requestImplementationPlan = async (revision) => {
+    const projectAtStart = activeFolder;
+    if (compilingProjects[projectAtStart]) return;
+    const apiKey = customKeys[activeRoleProvider];
+    if (activeRoleProvider !== 'ollama' && !apiKey) {
+      setErrorMessage('Connect the selected role’s provider before generating a plan.');
+      setIsModalOpen(true);
       return;
     }
 
-    if (!customKeys[provider] && sessionsLeft <= 0) {
-      setIsLimitModalOpen(true);
-      return;
-    }
+    const baseVersions = versions;
+    const transcript = conversation.map((message) => {
+      const agent = STUDIO_AGENTS.find(({ id }) => id === message.agentId);
+      const stage = message.isSummary ? 'Council decision'
+        : message.councilRound === 'cross' ? 'Cross-examination'
+        : message.councilRound === 'initial' ? 'Initial view' : '';
+      const speaker = message.role === 'user' ? 'Founder' : agent?.name || 'Team';
+      return [speaker, stage, message.content].filter(Boolean).join('\n');
+    }).join('\n\n');
+    const recordedDecisions = decisions.map(({ title }) => '- ' + title).join('\n');
+    const context = [
+      'Project: ' + projectAtStart,
+      projectContext,
+      selectedStack.length > 0 ? 'Selected technologies: ' + selectedStack.join(', ') : '',
+      runRedTeam ? 'Include a security and performance review in the risks section.' : '',
+      'Recorded decisions:\n' + (recordedDecisions || 'None recorded.'),
+      'Conversation:\n' + transcript,
+    ].filter(Boolean).join('\n\n');
 
-    setIsCompiling(true);
-    setErrorMessage('');
-    setIsPreviewOpen(true); // Open compiler preview panel automatically
+    setCompilingProjects((current) => ({ ...current, [projectAtStart]: true }));
+    if (activeFolderRef.current === projectAtStart) {
+      setErrorMessage('');
+      setActivePreviewTab('spec');
+    }
 
     try {
       const res = await fetch('/api/compile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          promptMode,
-          promptDetail,
-          agentType,
-          conversation,
-          outputFormat,
-          provider,
-          modelId,
-          customApiKey: customKeys[provider] || null,
-          temperature,
-          maxTokens,
-          systemNudge: studioNudge,
-          intentMode,
-          selectedStack,
-          runRedTeam
-        })
+          kind: 'implementation_plan',
+          provider: activeRoleProvider,
+          modelId: activeRoleModelId,
+          customApiKey: apiKey || null,
+          context,
+          ...revision,
+        }),
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to compile prompt template.');
-
-      const newSpec = data.result;
-      const newVersions = [...versions, newSpec];
-      setVersions(newVersions);
-      setCurrentVersionIdx(newVersions.length - 1);
-
-      if (data.usage) {
-        const totalUsed = data.usage.totalTokens || 0;
-        setLastResponseTokens(totalUsed);
-        
-        if (customKeys[provider]) {
-          const today = new Date().toISOString().split('T')[0];
-          const nextTokens = byokTokensToday + totalUsed;
-          setByokTokensToday(nextTokens);
-          localStorage.setItem('vibe_hatch_byok_token_usage', JSON.stringify({ date: today, count: nextTokens }));
-        }
+      if (!res.ok) throw new Error(data.error || 'Could not write the implementation plan.');
+      if (typeof data.result !== 'string' || !data.result.trim()) {
+        throw new Error('The selected model returned an empty implementation plan.');
       }
 
-      if (!customKeys[provider]) {
+      const newIndex = baseVersions.length;
+      const newVersions = [...baseVersions, data.result];
+      setFolderVersions((current) => ({
+        ...current,
+        [projectAtStart]: [...(current[projectAtStart] ?? baseVersions), data.result],
+      }));
+      setFolderVersionIdx((current) => ({ ...current, [projectAtStart]: newIndex }));
+
+      const totalUsed = data.usage?.totalTokens || 0;
+      if (apiKey) {
         const today = new Date().toISOString().split('T')[0];
-        localStorage.setItem('vibe_hatch_limit', JSON.stringify({ date: today, used: 1 }));
-        setSessionsLeft(0);
-      } else {
-        const today = new Date().toISOString().split('T')[0];
+        const nextTokens = byokTokensToday + totalUsed;
         const nextCount = byokRequestsToday + 1;
+        setByokTokensToday(nextTokens);
         setByokRequestsToday(nextCount);
+        localStorage.setItem('vibe_hatch_byok_token_usage', JSON.stringify({ date: today, count: nextTokens }));
         localStorage.setItem('vibe_hatch_byok_usage', JSON.stringify({ date: today, count: nextCount }));
       }
 
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: theme === 'dark' ? ['#ffffff', '#afea93', '#64748b'] : ['#0f172a', '#afea93', '#3b82f6']
-      });
+      // Apply the result to the initiating project only. A delayed response
+      // must never rewrite the project the user switched to in the meantime.
+      if (activeFolderRef.current === projectAtStart) {
+        setVersions(newVersions);
+        setCurrentVersionIdx(newIndex);
+        setSelectedWorkItem({ type: 'plan' });
+        if (data.usage) setLastResponseTokens(totalUsed);
+        if (revision) setRefinementInput((current) => current.trim() === revision.refinement ? '' : current);
+      }
     } catch (err) {
-      setErrorMessage(err.message);
+      if (activeFolderRef.current === projectAtStart) setErrorMessage(err.message);
     } finally {
-      setIsCompiling(false);
+      setCompilingProjects((current) => {
+        const next = { ...current };
+        delete next[projectAtStart];
+        return next;
+      });
     }
   };
 
-  const handleRefinePrompt = async (e) => {
-    if (e) e.preventDefault();
-    if (!refinementInput.trim() || isCompiling) return;
-
-    setIsCompiling(true);
-    setErrorMessage('');
-
-    const refinementInstruction = `Refine the compiled prompt: ${refinementInput}`;
-    const updatedConversation = [...conversation, { role: 'user', content: refinementInstruction }];
-    setConversation(updatedConversation);
-    setRefinementInput('');
-
-    try {
-      const res = await fetch('/api/compile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          promptMode,
-          promptDetail,
-          agentType,
-          conversation: updatedConversation,
-          outputFormat,
-          provider,
-          modelId,
-          customApiKey: customKeys[provider] || null,
-          temperature,
-          maxTokens,
-          systemNudge: studioNudge,
-          intentMode,
-          selectedStack,
-          runRedTeam
-        })
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to refine prompt.');
-
-      const newSpec = data.result;
-      const newVersions = [...versions, newSpec];
-      setVersions(newVersions);
-      setCurrentVersionIdx(newVersions.length - 1);
-
-      if (data.usage) {
-        const totalUsed = data.usage.totalTokens || 0;
-        setLastResponseTokens(totalUsed);
-        
-        if (customKeys[provider]) {
-          const today = new Date().toISOString().split('T')[0];
-          const nextTokens = byokTokensToday + totalUsed;
-          setByokTokensToday(nextTokens);
-          localStorage.setItem('vibe_hatch_byok_token_usage', JSON.stringify({ date: today, count: nextTokens }));
-        }
-      }
-
-      if (customKeys[provider]) {
-        const today = new Date().toISOString().split('T')[0];
-        const nextCount = byokRequestsToday + 1;
-        setByokRequestsToday(nextCount);
-        localStorage.setItem('vibe_hatch_byok_usage', JSON.stringify({ date: today, count: nextCount }));
-      }
-    } catch (err) {
-      setErrorMessage(err.message);
-    } finally {
-      setIsCompiling(false);
+  const handleHatchPrompt = () => {
+    if (!conversation.some(({ role }) => role === 'user') && !projectContext.trim() && !decisions.length) {
+      setErrorMessage('Add some project context before generating a plan.');
+      return;
     }
+    return requestImplementationPlan();
+  };
+
+  const handleRefinePrompt = (event) => {
+    event.preventDefault();
+    const refinement = refinementInput.trim();
+    if (!refinement || !currentPromptContent) return;
+    return requestImplementationPlan({ existingPlan: currentPromptContent, refinement });
   };
 
   const calculateTokenStats = (text) => {
@@ -1326,18 +1466,9 @@ export default function VibeHatchWizard() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `vibe-hatch-${outputFormat === 'cursorrules' ? 'rules' : 'prompt'}.md`;
+    link.download = 'vibe-hatch-implementation-plan.md';
     link.click();
     URL.revokeObjectURL(url);
-  };
-
-  const buildOpenCodeHandoff = () => {
-    const latestDecision = decisions[0]?.title || 'Clarify the first project decision from the team discussion.';
-    const recentDiscussion = conversation.slice(-6).map((message) => {
-      const speaker = message.role === 'user' ? 'Founder' : (STUDIO_AGENTS.find((agent) => agent.id === message.agentId)?.name || 'Team');
-      return `- ${speaker}: ${message.content}`;
-    }).join('\n');
-    return `# OpenCode implementation handoff\n\n## Project\n${activeFolder}\n\n## Current decision\n${latestDecision}\n\n## Relevant discussion\n${recentDiscussion || '- No discussion recorded yet.'}\n\n## Your task\n1. Inspect the repository before making changes.\n2. Identify the smallest clean implementation that advances the current decision.\n3. Preserve existing patterns and avoid unrelated refactors.\n4. Implement the change with appropriate validation and error handling.\n5. Run the relevant checks and report their actual results.\n\n## Acceptance criteria\n- The implementation directly addresses the current decision.\n- Existing behavior remains intact unless deliberately changed.\n- Verification commands and any manual checks are reported.\n\n## Response format\nImplemented:\n- ...\n\nFiles changed:\n- ...\n\nVerification:\n- ...\n\nOpen questions:\n- ...\n`;
   };
 
   const copyOpenCodeHandoff = async () => {
@@ -1346,7 +1477,7 @@ export default function VibeHatchWizard() {
       setHandoffCopied(true);
       setTimeout(() => setHandoffCopied(false), 2000);
     } catch {
-      setErrorMessage('Clipboard copy was blocked by the browser. Use “Download task (.md)” instead.');
+      setErrorMessage('Clipboard copy was blocked by the browser. Use “Download decision handoff (.md)” instead.');
     }
   };
 
@@ -1361,1684 +1492,1373 @@ export default function VibeHatchWizard() {
   };
 
   // Check if chat is fresh/empty (only assistant greeting)
-  const isChatFresh = conversation.length <= 1;
+  const isChatFresh = conversation.length <= 1 && !conversation.some((message) => message.role === 'user');
 
-  return (
-    <div
-      className={`h-[100dvh] overflow-hidden flex relative transition-colors duration-500 selection:bg-emerald-500/30 selection:text-emerald-500 ${
-        theme === 'light' ? 'light-mode bg-white text-slate-900' : 'bg-[#121214] text-zinc-100'
-      }`}
-    >
-      {/* 1. LEFT SIDEBAR */}
-      <aside
-        className={`border-r flex flex-col justify-start overflow-y-auto overscroll-contain shrink-0 transition-all duration-300 ease-in-out fixed md:static inset-y-0 left-0 z-40 h-[100dvh] ${
-          isSidebarOpen 
-            ? 'w-[280px] p-4 opacity-100 translate-x-0' 
-            : 'w-0 p-0 opacity-0 overflow-hidden border-r-0 -translate-x-full md:translate-x-0 md:flex'
-        }`}
-        style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)' }}
-      >
-        <div className="shrink-0">
-          {/* Sidebar Top: active project */}
-          <div className="flex items-center gap-2 mb-6">
+  // Work queue derived from this project's plans, decisions, and tasks.
+  const workItems = [
+    ...versions.map((markdown, idx) => ({
+      key: `plan-${idx}`,
+      type: 'plan',
+      typeLabel: 'Plan',
+      id: `PLAN-${String(idx + 1).padStart(2, '0')}`,
+      title: getPlanTitle(markdown, idx),
+      status: idx === currentVersionIdx ? 'Current' : 'Checkpoint',
+      tone: idx === currentVersionIdx ? 'info' : 'neutral',
+      owner: 'Team',
+      updated: '—',
+      bucket: 'in-progress',
+      order: versions.length - idx,
+      select: () => {
+        setCurrentVersionIdx(idx);
+        setSelectedFile(null);
+        setActivePreviewTab('spec');
+        setSelectedWorkItem({ type: 'plan' });
+      },
+    })),
+    ...decisions.map((decision, idx) => ({
+      key: `decision-${decision.id}`,
+      type: 'decision',
+      typeLabel: 'Decision',
+      id: `DEC-${String(decisions.length - idx).padStart(2, '0')}`,
+      title: decision.title,
+      status: 'Recorded',
+      tone: 'success',
+      owner: decision.owner || 'Team',
+      updated: formatWorkTime(decision.createdAt),
+      bucket: 'done',
+      order: decisions.length - idx,
+      select: () => setSelectedWorkItem({ type: 'decision', id: decision.id }),
+    })),
+    ...workData.tasks.map((task, idx) => {
+      const meta = TASK_STATUS_META[task.status] || { label: task.status, tone: 'neutral' };
+      const lastHistory = task.history?.[task.history.length - 1];
+      return {
+        key: `task-${task.id}`,
+        type: 'task',
+        typeLabel: 'Task',
+        id: `TASK-${String(idx + 1).padStart(2, '0')}`,
+        title: task.title,
+        status: meta.label,
+        tone: meta.tone,
+        owner: task.owner ? task.owner[0].toUpperCase() + task.owner.slice(1) : 'Unassigned',
+        updated: formatWorkTime(lastHistory?.at),
+        bucket: ['proposed', 'review', 'rejected'].includes(task.status) ? 'needs-you' : task.status === 'done' ? 'done' : 'in-progress',
+        order: idx + 1,
+        select: () => setSelectedWorkItem({ type: 'task', id: task.id }),
+      };
+    }),
+  ];
+  const viewType = activeView === 'decisions' ? 'decision' : activeView === 'plans' ? 'plan' : activeView === 'tasks' ? 'task' : null;
+  const bucketOrder = { 'needs-you': 0, 'in-progress': 1, done: 2 };
+  const viewWorkItems = workItems
+    .filter((item) => !viewType || item.type === viewType)
+    .filter((item) => workFilter === 'all' || item.bucket === workFilter)
+    .sort((a, b) => bucketOrder[a.bucket] - bucketOrder[b.bucket] || b.order - a.order);
+  const needsYouCount = workItems.filter((item) => item.bucket === 'needs-you').length;
+
+  const selectedDecision = selectedWorkItem?.type === 'decision'
+    ? decisions.find((decision) => decision.id === selectedWorkItem.id)
+    : null;
+  const selectedTask = selectedWorkItem?.type === 'task'
+    ? workData.tasks.find((task) => task.id === selectedWorkItem.id)
+    : null;
+  const showPlanDetail = selectedWorkItem?.type === 'plan' && versions.length > 0;
+  const detailOpen = Boolean(selectedDecision || selectedTask || showPlanDetail);
+  const handoffMarkdown = buildStructuredHandoff(activeFolder, decisions, conversation, projectContext);
+
+  const renderComposer = (showStarters = false) => (
+    <div className="w-full">
+      {showStarters && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {DECISION_STARTERS.map((bp) => (
             <button
-              onClick={renameActiveProject}
-              className="flex-1 min-w-0 p-2.5 rounded-xl border text-left cursor-pointer hover:brightness-110 transition"
-              style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)', color: 'var(--text-main)' }}
-              title="Rename project"
+              key={bp.label}
+              type="button"
+              onClick={() => setChatInput(bp.prompt)}
+              className="rounded-lg border border-[var(--input-border)] bg-[var(--choice-bg)] px-3 py-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:border-[var(--text-dim)] hover:text-[var(--text-main)]"
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">✦</span>
-                <span className="min-w-0">
-                  <span className="block text-[9px] font-mono uppercase tracking-wider text-[var(--text-dim)]">Project room</span>
-                  <span className="block text-xs font-black tracking-tight truncate">{activeFolder}</span>
-                </span>
-              </div>
+              {bp.label}
             </button>
-            
-            <button 
-              onClick={() => setIsSidebarOpen(false)}
-              className="p-2.5 rounded-xl border flex items-center justify-center text-zinc-400 hover:text-white transition cursor-pointer hover:bg-[var(--choice-hover)] shrink-0"
-              style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--choice-bg)' }}
-              title="Collapse Sidebar"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-            </button>
-          </div>
-
-          {/* Navigation Menu */}
-          <nav className="space-y-1">
-            <button className="w-full flex items-center gap-3 px-3 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer border-l-2 border-emerald-500" style={{ backgroundColor: 'var(--choice-hover)', color: 'var(--text-main)' }}>
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              <span>Team room</span>
-            </button>
-            <button onClick={() => setIsModalOpen(true)} className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-white/[0.04] transition-all cursor-pointer">
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.1a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-              <span>API Configuration</span>
-            </button>
-          </nav>
-
-          {/* AI Studio team room */}
-          <section className="mt-7 rounded-xl border p-3" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div>
-                <p className="text-[9px] uppercase font-mono tracking-wider font-bold text-emerald-500">AI Studio</p>
-                <p className="text-[11px] font-semibold text-[var(--text-main)]">Your project council</p>
-              </div>
-              <span className="text-[9px] font-mono text-[var(--text-dim)]">{STUDIO_AGENTS.length} roles</span>
-            </div>
-
-            <div className="space-y-1.5">
-              {STUDIO_AGENTS.map((agent) => {
-                const isActive = activeAgentId === agent.id;
-                return (
-                  <button
-                    key={agent.id}
-                    type="button"
-                    onClick={() => setActiveAgentId(agent.id)}
-                    className={`w-full flex items-center gap-2 rounded-lg px-2 py-2 text-left transition cursor-pointer border ${
-                      isActive ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-transparent hover:bg-white/[0.04]'
-                    }`}
-                    title={agent.summary}
-                  >
-                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
-                      agent.accent === 'violet' ? 'bg-violet-500/20 text-violet-300' :
-                      agent.accent === 'sky' ? 'bg-sky-500/20 text-sky-300' :
-                      agent.accent === 'amber' ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'
-                    }`}>{agent.name.slice(0, 1)}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11px] font-semibold text-[var(--text-main)]">{agent.name}</span>
-                      <span className="block truncate text-[9px] text-[var(--text-dim)]">{agent.role} · {getRoleModelLabel(agent.id)}</span>
-                    </span>
-                    {isActive && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(175,234,147,0.9)]" />}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-3 border-t pt-3" style={{ borderColor: 'var(--input-border)' }}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] font-mono text-[var(--text-dim)]">{decisions.length} saved decision{decisions.length === 1 ? '' : 's'}</span>
-                <button type="button" onClick={recordDecision} className="text-[10px] font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer">+ Record</button>
-              </div>
-              {decisions[0] && <p className="mt-1.5 truncate text-[10px] text-[var(--text-muted)]" title={decisions[0].title}>Latest: {decisions[0].title}</p>}
-            </div>
-          </section>
-
-          {/* Project list */}
-          <div className="mt-8 space-y-2">
-            <div className="flex items-center justify-between px-2">
-              <span className="text-[9px] uppercase font-mono tracking-wider font-bold block text-[var(--text-dim)]">Projects</span>
-              <button 
-                onClick={handleAddFolder} 
-                className="text-xs text-zinc-550 hover:text-emerald-500 hover:scale-110 transition cursor-pointer font-bold" 
-                title="New project"
-              >
-                +
-              </button>
-            </div>
-            <div className="space-y-1 pl-1">
-              {folders.map((folder) => (
-                <button 
-                  key={folder} 
-                  onClick={() => switchFolder(folder)}
-                  className={`w-full text-left text-xs py-1.5 px-2 rounded-lg cursor-pointer truncate flex items-center gap-2 transition-all ${
-                    activeFolder === folder 
-                      ? 'bg-[var(--choice-hover)] text-[var(--text-main)] font-semibold border-l-2 border-emerald-500 pl-1.5' 
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-white/[0.02] pl-2'
-                  }`}
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={activeFolder === folder ? "text-emerald-400" : "text-zinc-500"}><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></svg>
-                  <span className="truncate">{folder}</span>
-                </button>
-              ))}
-            </div>
+          ))}
+        </div>
+      )}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (isCouncilLoading) return;
+          if (activeView !== 'team') setActiveView('team');
+          handleSendMessage();
+        }}
+        className="rounded-xl border border-[var(--input-border)] bg-[var(--bg-surface)] p-3 focus-within:border-[var(--accent-text)]"
+      >
+        <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 text-[12px] text-[var(--text-muted)]">
+            <span className="font-medium text-[var(--text-main)]">To {activeAgent.name}</span>
+            <span className="ml-2 [overflow-wrap:anywhere]">{getRoleModelLabel(activeAgent.id)}</span>
           </div>
         </div>
-
-        {/* Sidebar Bottom */}
-        <div className="mt-auto shrink-0 space-y-3 pt-4 border-t" style={{ borderColor: 'var(--glass-border)' }}>
-          {customKeys[provider] ? (
-            <div className="p-2.5 rounded-lg border text-[10px] font-mono leading-relaxed text-left space-y-2" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>
-              <div>
-                <div className="flex items-center justify-between mb-1 text-[9px]">
-                  <span>Request Budget</span>
-                  <span className={`font-bold ${
-                    byokRequestsToday >= byokSafetyBudget ? 'text-rose-500 font-black' :
-                    byokRequestsToday >= byokSafetyBudget * 0.8 ? 'text-amber-500' :
-                    'text-emerald-500'
-                  }`}>{byokRequestsToday}/{byokSafetyBudget} req</span>
-                </div>
-                <div className="w-full bg-zinc-800 rounded-full h-[3px]">
-                  <div 
-                    className={`h-[3px] rounded-full transition-all duration-300 ${
-                      byokRequestsToday >= byokSafetyBudget ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.4)] animate-pulse' :
-                      byokRequestsToday >= byokSafetyBudget * 0.8 ? 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.4)]' :
-                      'bg-emerald-500'
-                    }`} 
-                    style={{ width: `${Math.min(100, (byokRequestsToday / byokSafetyBudget) * 100)}%` }}
-                  ></div>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1 text-[9px]">
-                  <span>Token Budget</span>
-                  <span className={`font-bold ${
-                    byokTokensToday >= byokTokenBudget ? 'text-rose-500 font-black' :
-                    byokTokensToday >= byokTokenBudget * 0.8 ? 'text-amber-500' :
-                    'text-emerald-500'
-                  }`}>{byokTokensToday.toLocaleString()}/{byokTokenBudget.toLocaleString()}</span>
-                </div>
-                <div className="w-full bg-zinc-800 rounded-full h-[3px]">
-                  <div 
-                    className={`h-[3px] rounded-full transition-all duration-300 ${
-                      byokTokensToday >= byokTokenBudget ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.4)] animate-pulse' :
-                      byokTokensToday >= byokTokenBudget * 0.8 ? 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.4)]' :
-                      'bg-emerald-500'
-                    }`} 
-                    style={{ width: `${Math.min(100, (byokTokensToday / byokTokenBudget) * 100)}%` }}
-                  ></div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="p-2.5 rounded-lg border text-[10px] font-mono leading-relaxed text-left space-y-1.5" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>
-              <div className="flex items-center justify-between mb-1 text-[9px]">
-                <span>Free Tier Quota</span>
-                <span className="text-emerald-500 font-bold">{sessionsLeft}/1</span>
-              </div>
-              <div className="w-full bg-zinc-800 rounded-full h-[3px]">
-                <div className="bg-emerald-500 h-[3px] rounded-full animate-pulse" style={{ width: sessionsLeft > 0 ? '100%' : '0%' }}></div>
-              </div>
-            </div>
-          )}
-
-          {/* Theme toggler row */}
-          <button
-            onClick={toggleTheme}
-            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition cursor-pointer hover:bg-white/[0.04]"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <span>Appearance</span>
-            <span className="text-[10px] flex items-center gap-1.5 text-[var(--text-main)] font-semibold">
-              <SvgIcon name={theme === 'dark' ? 'sun' : 'moon'} className="w-3 h-3 shrink-0" />
-              <span>{theme === 'dark' ? 'Opal' : 'Void'}</span>
-            </span>
-          </button>
-
-          {/* Creator Portfolio & Buy Me a Coffee Links */}
-          <div className="space-y-2 pt-2.5 border-t text-[10px]" style={{ borderColor: 'var(--glass-border)' }}>
-            <a
-              href="https://chickengor.github.io/jimmy_wong/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-between font-mono hover:text-emerald-400 transition-colors group cursor-pointer"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <span className="truncate">By <strong className="font-semibold" style={{ color: 'var(--text-main)' }}>ChickenRice Studio</strong></span>
-              <span className="text-[9px] opacity-40 group-hover:opacity-100 transition-opacity">↗</span>
-            </a>
-
-            <a
-              href="https://buymeacoffee.com/crdevstudio"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-all duration-200 bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500 hover:text-black hover:shadow-[0_0_12px_rgba(245,158,11,0.4)] cursor-pointer w-full justify-center text-[10px]"
-            >
-              <SvgIcon name="coffee" className="w-3.5 h-3.5 shrink-0" />
-              <span>Buy me a coffee</span>
-            </a>
-          </div>
-
-          <span className="text-[9px] block text-center mt-1" style={{ color: 'var(--text-dim)' }}>
-            © 2026 ChickenRice Studio
-          </span>
-        </div>
-      </aside>
-
-      {/* 2. MAIN CENTERED CHAT COLUMN */}
-      <main className="flex-1 flex flex-col min-w-0 bg-[var(--bg-main)] relative h-[100dvh] overflow-hidden">
-        
-        {/* Sidebar Expand trigger (shows floating when sidebar is collapsed) */}
-        {!isSidebarOpen && (
-          <button 
-            onClick={() => setIsSidebarOpen(true)}
-            className="absolute top-4 left-4 p-2.5 rounded-xl border flex items-center justify-center text-zinc-400 hover:text-white transition cursor-pointer hover:bg-[var(--choice-hover)] shadow-md z-30"
-            style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}
-            title="Expand Sidebar"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-          </button>
-        )}
-        
-        {/* Warning banner, tabs and controls wrapper */}
-        <div className="pt-4 px-4 flex flex-col items-center gap-3 shrink-0">
-          {/* Warning banner centered at top */}
-          {isBannerVisible && (
-            <div className={`px-4 py-1 rounded-full text-[10px] font-sans flex items-center justify-between gap-3 shadow-sm max-w-lg shrink-0 border select-none transition-all ${
-              theme === 'dark' 
-                ? 'bg-[#afea93] text-black border-transparent font-medium shadow-emerald-500/5' 
-                : 'bg-[#e2f4da] text-[#1f2d1a] border-[#afea93]/40 font-medium'
-            }`}>
-              <div className="flex items-center gap-1.5 py-0.5">
-                <span className="text-[12px] font-bold">ⓘ</span>
-                <span className="truncate">Vibe Hatch AI can make mistakes. Check important info.</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className={`text-[10px] ${theme === 'dark' ? 'text-black/35' : 'text-[#1f2d1a]/30'}`}>|</span>
-                <button 
-                  onClick={() => setIsBannerVisible(false)}
-                  className="hover:scale-110 active:scale-95 transition cursor-pointer text-[10px] p-0.5"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="max-w-3xl w-full flex items-center justify-between px-1 text-[10px]">
-            <div className="flex items-center gap-2 text-[var(--text-muted)]">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_9px_rgba(175,234,147,0.8)]" />
-              <span className="font-mono uppercase tracking-wider">{activeFolder}</span>
-              <span className="text-[var(--text-dim)]">/ Team room</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <button onClick={() => setIsPreviewOpen((open) => !open)} className="rounded-full border px-2.5 py-1 font-mono text-[9px] text-[var(--text-muted)] hover:border-emerald-500/40 hover:text-emerald-400 transition cursor-pointer" style={{ borderColor: 'var(--input-border)' }}>
-                Board{decisions.length ? ` · ${decisions.length}` : ''}
-              </button>
-              <button onClick={() => setIsStackDrawerOpen(true)} className="text-[var(--text-muted)] hover:text-emerald-400 transition cursor-pointer">Room settings</button>
-            </div>
-          </div>
-
-          {/* Dynamic Intent Selector Tabs */}
-          <div className="hidden flex items-center gap-1 p-1 rounded-xl border text-[10px] shadow-sm max-w-md w-full justify-between h-9" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
-            {[
-              { id: 'new_app', name: 'Build App', icon: 'saas', desc: 'Create app specifications from scratch' },
-              { id: 'add_feature', name: 'Add Feature', icon: 'plus', desc: 'Iterate or insert new code patterns' },
-              { id: 'solve_problem', name: 'Solve Bug', icon: 'debug', desc: 'Troubleshoot and write code fixes' },
-              { id: 'refactor_redesign', name: 'Redesign UI', icon: 'palette', desc: 'Refactor layout style sheets' }
-            ].map((tab) => (
+        <textarea
+          aria-label="Discussion message"
+          rows={2}
+          className="block w-full resize-none bg-transparent text-[15px] leading-relaxed text-[var(--text-main)] outline-none placeholder:text-[var(--text-dim)] md:text-[14px]"
+          placeholder={isChatFresh ? 'Describe an idea or decision for your team…' : 'Continue the discussion…'}
+          value={chatInput}
+          onChange={(event) => setChatInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form.requestSubmit();
+            }
+          }}
+          disabled={isLoading || isCouncilLoading}
+        />
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-[var(--input-border)] pt-2.5">
+          <div className="flex flex-wrap gap-1" aria-label="Message recipient" role="group">
+            {STUDIO_AGENTS.map((agent) => (
               <button
-                key={tab.id}
-                onClick={() => switchIntent(tab.id)}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] font-bold transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 ${
-                  intentMode === tab.id 
-                    ? 'bg-emerald-500 text-slate-950 font-black shadow-sm' 
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-emerald-500/5'
-                }`}
-                title={tab.desc}
+                key={agent.id}
+                type="button"
+                aria-pressed={activeAgentId === agent.id}
+                onClick={() => setActiveAgentId(agent.id)}
+                className="rounded-md px-2 py-1 text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-main)] aria-pressed:bg-[var(--choice-hover)] aria-pressed:text-[var(--text-main)]"
               >
-                <SvgIcon name={tab.icon} className={`w-3 h-3 shrink-0 ${intentMode === tab.id ? 'text-slate-950' : 'text-[var(--text-muted)] group-hover:text-[var(--text-main)]'}`} />
-                <span>{tab.name}</span>
+                {agent.name}
               </button>
             ))}
           </div>
-
-          {/* Advanced Settings trigger row */}
-          <div className="hidden max-w-md w-full items-center justify-between text-[10px] px-1.5 shrink-0 select-none">
-            <button 
-              onClick={() => setIsStackDrawerOpen(true)}
-              className="flex items-center gap-1.5 hover:text-emerald-400 text-zinc-400 font-semibold cursor-pointer select-none py-1.5"
+          <div className="ml-auto flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={!chatInput.trim() || isLoading || isCouncilLoading}
+              className="rounded-lg border border-[var(--input-border)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-main)] transition-colors hover:bg-[var(--choice-hover)] disabled:cursor-not-allowed disabled:opacity-45"
             >
-              <span className="flex items-center gap-1.5">
-                <SvgIcon name="settings" className="w-3.5 h-3.5 shrink-0" />
-                <span>Advanced Settings</span>
-              </span>
-              {(selectedStack.length > 0 || runRedTeam) && (
-                <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold ml-1">
-                  {selectedStack.length > 0 ? `${selectedStack.length} stack` : ''}
-                  {selectedStack.length > 0 && runRedTeam ? ' + ' : ''}
-                  {runRedTeam ? 'audit' : ''}
-                </span>
-              )}
-              <svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-zinc-500" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+              Send to {activeAgent.name}
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (activeView !== 'team') setActiveView('team');
+                handleCouncilRound();
+              }}
+              disabled={!chatInput.trim() || isLoading || isCouncilLoading || !connectedRoleCount}
+              className="rounded-lg bg-[var(--btn-primary-bg)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--btn-primary-fg)] transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {isCouncilLoading ? 'Consulting…' : 'Ask council'}
+              <span className="ml-1 text-[11px] font-normal opacity-70">
+                {connectedRoleCount ? `up to ${2 * connectedRoleCount + 1} requests` : '0 connected'}
+              </span>
+            </button>
+          </div>
+          {!connectedRoleCount && (
+            <button
+              type="button"
+              onClick={() => { setSettingsView('connection'); setIsModalOpen(true); }}
+              className="text-[12px] text-[var(--accent-text)] underline underline-offset-2"
+            >
+              Connect a provider
+            </button>
+          )}
+        </div>
+      </form>
+    </div>
+  );
 
-            {(selectedStack.length > 0 || runRedTeam) && (
+  const renderTeamRoom = () => (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--glass-border)] px-4 py-3 md:px-8">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="text-[13px] font-medium">Team room</span>
+          <span className="text-[12px] text-[var(--text-muted)]">· {activeAgent.name} leading</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {versions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setCurrentVersionIdx(versions.length - 1);
+                setSelectedFile(null);
+                setActivePreviewTab('spec');
+                setSelectedWorkItem({ type: 'plan' });
+              }}
+              className="rounded-lg border border-[var(--input-border)] px-2.5 py-1.5 text-[12px] text-[var(--text-main)] transition-colors hover:bg-[var(--choice-hover)]"
+            >
+              View plan
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleHatchPrompt}
+            disabled={isCompiling}
+            className="rounded-lg border border-[var(--input-border)] px-2.5 py-1.5 text-[12px] text-[var(--text-main)] transition-colors hover:bg-[var(--choice-hover)] disabled:cursor-wait disabled:opacity-50"
+          >
+            {isCompiling ? 'Generating plan…' : 'Generate plan'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsStackDrawerOpen(true)}
+            className="rounded-lg px-2.5 py-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]"
+          >
+            Room settings
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 md:px-8">
+        <div className={`mx-auto flex min-h-full w-full max-w-3xl flex-col ${isChatFresh ? '' : ''}`}>
+          {isChatFresh ? (
+            <div className="mt-auto py-4">
+              <div className="text-[12px] font-medium text-[var(--text-muted)]">
+                {activeAgent.name} is leading this session
+              </div>
+              <h2 className="mt-3 text-2xl font-semibold tracking-tight md:text-3xl">
+                What should the team help decide?
+              </h2>
+              <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[var(--text-muted)]">
+                Bring a product idea, a technical trade-off, or a problem. Your AI team will turn it into a clear next move.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-5 pb-4">
+              {conversation.map((msg, idx) => {
+                const messageAgent = STUDIO_AGENTS.find((agent) => agent.id === msg.agentId);
+                const isUser = msg.role === 'user';
+                const phase = msg.isSummary ? 'Council decision'
+                  : msg.councilRound === 'cross' ? 'Cross-examination'
+                  : msg.councilRound === 'initial' ? 'Initial view' : '';
+                return (
+                  <div key={idx} className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}>
+                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--glass-border)] bg-[var(--choice-bg)] text-[11px] font-medium text-[var(--text-muted)]">
+                      {isUser ? 'You' : messageAgent ? messageAgent.name.slice(0, 1) : 'AI'}
+                    </div>
+                    <div className={`max-w-[86%] rounded-xl border px-3.5 py-3 text-[13px] leading-relaxed ${
+                      isUser
+                        ? 'border-[var(--input-border)] bg-[var(--choice-hover)] text-[var(--text-main)]'
+                        : 'border-[var(--glass-border)] bg-[var(--bg-surface)] text-[var(--text-main)]'
+                    }`}>
+                      {messageAgent && (
+                        <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                          <span className="font-medium text-[var(--text-main)]">{messageAgent.name}</span>
+                          {phase && <span className="text-[var(--accent-text)]">{phase}</span>}
+                          <span className="font-mono text-[var(--text-dim)]">{msg.provider} · {msg.modelId}</span>
+                        </div>
+                      )}
+                      <div className="whitespace-pre-wrap">{msg.content.replace('[READY_TO_HATCH]', '')}</div>
+                      {msg.isSummary && (
+                        <div className="mt-3 flex flex-wrap gap-2 border-t border-[var(--glass-border)] pt-2.5">
+                          <button
+                            type="button"
+                            onClick={recordDecision}
+                            className="rounded-lg bg-[var(--btn-primary-bg)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--btn-primary-fg)] transition-opacity hover:opacity-85"
+                          >
+                            Record decision
+                          </button>
+                          {versions.length > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCurrentVersionIdx(versions.length - 1);
+                                setSelectedFile(null);
+                                setActivePreviewTab('spec');
+                                setSelectedWorkItem({ type: 'plan' });
+                              }}
+                              className="rounded-lg border border-[var(--input-border)] px-2.5 py-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-main)]"
+                            >
+                              Open latest plan
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleHatchPrompt}
+                              className="rounded-lg border border-[var(--input-border)] px-2.5 py-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-main)]"
+                            >
+                              Generate plan
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+              {isLoading && (
+                <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--text-muted)]" />
+                  <span>Waiting for {activeAgent.name}…</span>
+                </div>
+              )}
+              {isCouncilLoading && (
+                <div className="rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)] p-3.5">
+                  <div className="mb-2.5 flex items-center justify-between gap-2 text-[12px]">
+                    <span className="font-medium text-[var(--text-main)]">Council is discussing your question</span>
+                    <span className="font-mono text-[11px] text-[var(--text-dim)]">2 rounds + decision</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {STUDIO_AGENTS.filter((agent) => {
+                      const assignment = roleAssignments[agent.id];
+                      return assignment?.provider === 'ollama' || Boolean(customKeys[assignment?.provider]);
+                    }).map((agent) => (
+                      <div key={agent.id} className="flex items-center gap-2 rounded-lg border border-[var(--glass-border)] px-2.5 py-1.5 text-[12px]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-text)]" />
+                        <span className="font-medium">{agent.name}</span>
+                        <span className="ml-auto text-[11px] text-[var(--text-dim)]">reviewing</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="shrink-0 px-4 pb-4 pt-2 md:px-8">
+        <div className="mx-auto w-full max-w-3xl">
+          {renderComposer(isChatFresh)}
+          {lastResponseTokens !== null && (
+            <details className="mt-2 text-[12px] text-[var(--text-muted)]">
+              <summary className="cursor-pointer">Response usage</summary>
+              <p className="mt-1">{lastResponseTokens.toLocaleString()} tokens in the last measured response</p>
+            </details>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderEmptyQueueMessage = () => {
+    if (activeView === 'decisions') return 'No decisions recorded yet. Ask the council and record the outcome.';
+    if (activeView === 'plans') return 'No implementation plan yet. Generate one from a team-room discussion.';
+    if (activeView === 'tasks') return 'No tasks yet. Add the first concrete deliverable from a plan or manually.';
+    return 'No work yet. Start a discussion with the team.';
+  };
+
+  const renderWorkView = () => {
+    const titles = { work: 'Work', decisions: 'Decisions', plans: 'Plans', tasks: 'Tasks' };
+    const descriptions = {
+      work: 'Decisions, plans, and tasks for this project.',
+      decisions: 'Recorded outcomes linked to this project room.',
+      plans: 'Generated implementation plans and checkpoints.',
+      tasks: 'Manual deliverables. Approval never runs an agent.',
+    };
+    const filterOptions = [
+      { id: 'all', label: 'All' },
+      { id: 'needs-you', label: `Needs you${needsYouCount ? ` (${needsYouCount})` : ''}` },
+      { id: 'in-progress', label: 'In progress' },
+      { id: 'done', label: 'Done' },
+    ];
+    return (
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 md:px-8">
+        <div className="mx-auto w-full max-w-5xl space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight">{titles[activeView] || 'Work'}</h1>
+              <p className="mt-1 text-[13px] text-[var(--text-muted)]">{descriptions[activeView] || descriptions.work}</p>
+            </div>
+            {activeView === 'tasks' && (
               <button
-                onClick={() => {
-                  setSelectedStack([]);
-                  setRunRedTeam(false);
-                }}
-                className="text-zinc-500 hover:text-rose-400 transition cursor-pointer select-none font-medium flex items-center gap-1 py-1.5"
-                title="Reset all settings to default"
+                type="button"
+                onClick={() => setIsNewTaskOpen((open) => !open)}
+                className="rounded-lg border border-[var(--input-border)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-main)] transition-colors hover:bg-[var(--choice-hover)]"
               >
-                <span className="flex items-center gap-1">
-                  <SvgIcon name="reset" className="w-3 h-3 shrink-0" />
-                  <span>Reset All</span>
-                </span>
+                {isNewTaskOpen ? 'Cancel' : 'Add task'}
               </button>
             )}
           </div>
-        </div>
 
-        {/* Dynamic center workspace */}
-        <div className="flex-1 overflow-y-auto overscroll-contain px-4 md:px-8 py-6 flex flex-col min-h-0">
-          {errorMessage && (
-            <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-              <span>{errorMessage}</span>
-              <button type="button" onClick={() => setErrorMessage('')} className="shrink-0 cursor-pointer font-bold" aria-label="Dismiss error">✕</button>
-            </div>
-          )}
-          {isChatFresh ? (
-            <div className="max-w-3xl w-full mx-auto text-left space-y-6 mt-[7vh] mb-auto animate-fade-in">
-              <div className="rounded-2xl border p-5 md:p-6" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
-                <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-emerald-400">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/15 font-sans font-black">{activeAgent.name.slice(0, 1)}</span>
-                  {activeAgent.name} is leading this session
-                </div>
-                <h2 className="mt-4 text-3xl md:text-4xl font-bold tracking-tight text-[var(--text-main)]">
-                  What should the team help decide?
-                </h2>
-                <p className="mt-2 max-w-xl text-xs leading-relaxed text-[var(--text-muted)]">
-                  Bring a product idea, a technical trade-off, or a problem. Your AI team will turn it into a clear next move.
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between rounded-xl border px-3 py-2 text-[10px]" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--input-bg)' }}>
-                <span className="text-[var(--text-muted)]">Ask the whole council for independent views, cross-examination, and one decision.</span>
-                <button type="button" onClick={hasConnectedRole ? handleCouncilRound : () => { setSettingsView('connection'); setIsModalOpen(true); }} disabled={hasConnectedRole && (!chatInput.trim() || isCouncilLoading)} className="ml-3 shrink-0 rounded-lg bg-emerald-500 px-2.5 py-1.5 font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer">
-                  {isCouncilLoading ? 'Consulting…' : hasConnectedRole ? `Ask council · up to ${2 * STUDIO_AGENTS.filter((agent) => roleAssignments[agent.id]?.provider === 'ollama' || customKeys[roleAssignments[agent.id]?.provider]).length + 1} requests` : 'Connect a provider'}
-                </button>
-              </div>
-
-              {!hasConnectedRole && (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-200">
-                  <span className="font-semibold">First step:</span> connect a provider key, then assign its model to a team role. Your key stays in this browser.
-                </div>
-              )}
-
-              {/* Centered chat bar */}
-              {lastResponseTokens !== null && (
-                <div className="w-full text-[10px] text-zinc-500 font-mono flex items-center justify-between px-2 py-0.5 select-none opacity-85">
-                  <span>Token Efficiency Index</span>
-                  <span>Last Response: <strong className="font-semibold text-emerald-555">{lastResponseTokens.toLocaleString()} tokens</strong></span>
-                </div>
-              )}
-              <div 
-                className="w-full border rounded-2xl p-3.5 shadow-sm transition-all text-left focus-within:ring-2 focus-within:ring-emerald-500/10 focus-within:border-emerald-500/40 focus-within:shadow-[0_0_12px_rgba(175,234,147,0.06)]"
-                style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}
-              >
-                <textarea
-                  className="w-full bg-transparent border-none outline-none text-xs text-[var(--text-main)] resize-none h-16 placeholder-zinc-400 pr-8"
-                  placeholder="Start a discussion: “I want to build a local-first habit app for remote teams…”"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendMessage();
-                    }
-                  }}
-                  disabled={isLoading}
-                  autoFocus
-                />
-                <div 
-                  className="flex items-center justify-between pt-2.5 border-t mt-2"
-                  style={{ borderColor: 'var(--glass-border)' }}
-                >
-                  <div className="flex items-center gap-2">
-                    <button 
-                      type="button" 
-                      onClick={() => setIsModalOpen(true)} 
-                      className="p-1 rounded text-zinc-400 transition hover:text-[var(--text-main)] hover:bg-white/[0.04] flex items-center justify-center cursor-pointer" 
-                      title="API Configuration"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.1a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-                    </button>
-                    <button 
-                      type="button" 
-                      onClick={() => setIsParamsOpen(true)}
-                      className="p-1 rounded text-zinc-400 transition hover:text-[var(--text-main)] hover:bg-white/[0.04] flex items-center justify-center cursor-pointer" 
-                      title="Prompt Parameters"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="m5 3 1 2.5L8.5 6 6 7 5 9.5 4 7 1.5 6 4 5.5 5 3Z"/><path d="m19 17 1 2.5 2.5.5-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1 1-2.5Z"/></svg>
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-[10px] font-mono text-zinc-500 font-semibold select-none px-2 py-1 rounded-md" title={`New message goes to ${activeAgent.name} using ${getRoleModelLabel(activeAgent.id)}`}>
-                      {activeAgent.name} · {getRoleModelLabel(activeAgent.id)}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={isLoading || !chatInput.trim()}
-                      onClick={handleSendMessage}
-                      className={`w-7 h-7 rounded-full flex items-center justify-center font-bold transition-all duration-150 cursor-pointer ${
-                        isLoading || !chatInput.trim()
-                          ? 'bg-emerald-500/20 text-zinc-600 cursor-not-allowed'
-                          : 'bg-emerald-500 text-slate-950 hover:scale-[1.05] hover:brightness-110 active:scale-[0.96] shadow-sm'
-                      }`}
-                      title="Send Message"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="12" x2="12" y1="19" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Suggestion Pills */}
-              <div className="flex flex-wrap gap-2 pt-1">
-                {DECISION_STARTERS.map((bp) => (
-                  <button
-                    key={bp.label}
-                    onClick={() => setChatInput(bp.prompt)}
-                    className="h-8 px-3.5 rounded-lg border text-[10px] transition-all duration-150 cursor-pointer flex items-center gap-1.5 hover:border-emerald-500/30 hover:bg-emerald-500/5 hover:text-emerald-400"
-                    style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}
-                  >
-                    <span>{bp.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            /* CONVERSATION ACTIVE STATE: Scrollable Chatroom */
-            <div className="max-w-2xl w-full mx-auto flex flex-col flex-1 min-h-0 justify-between">
-              
-              {/* Requirements Checklist Progress */}
-              <div className="grid grid-cols-5 gap-1.5 p-2 rounded-xl mb-4 text-[9px] font-mono border shrink-0" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
-                {Object.keys(reqStatus).map((key) => {
-                  const val = reqStatus[key];
-                  return (
-                    <div key={key} className={`flex items-center gap-1 justify-center py-1 rounded transition-colors ${
-                      val 
-                        ? (theme === 'dark' ? 'text-emerald-400 bg-emerald-500/5' : 'text-emerald-700 bg-emerald-500/10')
-                        : 'text-zinc-500'
-                    }`}>
-                      <span>{val ? '✓' : '○'}</span> <span className="truncate capitalize">{key}</span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Messages container */}
-              <div className="flex-1 overflow-y-auto pr-1 space-y-4 mb-4 scroll-smooth no-scrollbar">
-                {conversation.map((msg, idx) => {
-                  const messageAgent = STUDIO_AGENTS.find((agent) => agent.id === msg.agentId);
-                  return (
-                  <div
-                    key={idx}
-                    className={`flex gap-2.5 max-w-[85%] animate-fade-in ${
-                      msg.role === 'user' ? 'ml-auto flex-row-reverse' : ''
-                    }`}
-                  >
-                    <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${messageAgent ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : theme === 'dark' ? 'bg-white/5 border-white/10 text-zinc-300' : 'bg-slate-200 border-slate-300 text-slate-800'}`}>
-                      {msg.role === 'user' ? (
-                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                      ) : messageAgent ? (
-                        <span className="text-[10px] font-black">{messageAgent.name.slice(0, 1)}</span>
-                      ) : (
-                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
-                      )}
-                    </div>
-                    <div
-                      className={`p-3 rounded-2xl text-xs leading-relaxed border ${
-                        msg.role === 'user'
-                          ? (theme === 'dark'
-                              ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
-                              : 'bg-emerald-100/80 text-emerald-950 border-emerald-300')
-                          : (theme === 'dark'
-                              ? 'bg-white/[0.03] text-zinc-300 border-white/[0.05]'
-                              : 'bg-slate-100/90 text-slate-900 border-slate-300')
-                      }`}
-                    >
-                      {messageAgent && <div className="mb-1 flex items-center gap-1.5 text-[9px] font-bold text-emerald-400"><span>{messageAgent.name}{msg.isSummary ? ' · Council decision' : msg.councilRound === 'cross' ? ' · Cross-examination' : msg.councilRound === 'initial' ? ' · Initial view' : ''}</span><span className="font-mono font-normal text-[var(--text-dim)]">{msg.provider} · {msg.modelId}</span></div>}
-                      {msg.content.replace('[READY_TO_HATCH]', '')}
-                      {msg.isSummary && (
-                        <div className="mt-3 flex flex-wrap gap-2 border-t pt-2" style={{ borderColor: 'var(--input-border)' }}>
-                          <button type="button" onClick={recordDecision} className="rounded-md bg-emerald-500 px-2 py-1 text-[9px] font-bold text-slate-950 transition hover:brightness-105 cursor-pointer">Record decision</button>
-                          <button type="button" onClick={() => setIsPreviewOpen(true)} className="rounded-md border px-2 py-1 text-[9px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer" style={{ borderColor: 'var(--input-border)' }}>Open build handoff</button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-                })}
-                {isLoading && (
-                  <div className="flex gap-2.5 max-w-[80%] animate-pulse">
-                    <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
-                      theme === 'dark' ? 'bg-white/5 border-white/10 text-zinc-300' : 'bg-slate-200 border-slate-300 text-slate-800'
-                    }`}>
-                      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
-                    </div>
-                    <div className={`p-3 rounded-2xl text-xs border flex items-center gap-1 ${
-                      theme === 'dark'
-                        ? 'bg-white/[0.03] text-zinc-500 border-white/[0.05]'
-                        : 'bg-slate-100/90 text-slate-500 border-slate-300'
-                    }`}>
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce"></span>
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce [animation-delay:0.2s]"></span>
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce [animation-delay:0.4s]"></span>
-                    </div>
-                  </div>
-                )}
-                {isCouncilLoading && (
-                  <div className="rounded-xl border p-3 animate-pulse" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
-                    <div className="mb-2 flex items-center justify-between text-[10px] font-semibold text-emerald-300"><span>Council is discussing your question</span><span className="font-mono text-[9px] text-[var(--text-dim)]">2 rounds + decision</span></div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {STUDIO_AGENTS.filter((agent) => {
-                        const assignment = roleAssignments[agent.id];
-                        return assignment?.provider === 'ollama' || Boolean(customKeys[assignment?.provider]);
-                      }).map((agent) => (
-                        <div key={agent.id} className="flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[10px]" style={{ borderColor: 'var(--input-border)' }}>
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(175,234,147,0.8)]" />
-                          <span className="font-semibold text-[var(--text-main)]">{agent.name}</span>
-                          <span className="ml-auto text-[9px] text-[var(--text-dim)]">reviewing</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <div ref={messagesEndRef} />
-              </div>
-
-              {/* Chat Input Area (Conversation Mode) */}
-              <div className="space-y-2 pt-3 border-t shrink-0" style={{ borderColor: 'var(--input-border)' }}>
-                {lastResponseTokens !== null && (
-                  <div className="text-[10px] text-zinc-500 font-mono flex items-center justify-between px-2 py-0.5 select-none opacity-85">
-                    <span>Token Efficiency Index</span>
-                    <span>Last Response: <strong className="font-semibold text-emerald-550">{lastResponseTokens.toLocaleString()} tokens</strong></span>
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-1.5 px-1">
-                  {STUDIO_AGENTS.map((agent) => (
-                    <button key={agent.id} type="button" onClick={() => setActiveAgentId(agent.id)} className={`rounded-full border px-2 py-1 text-[9px] transition cursor-pointer ${activeAgentId === agent.id ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-[var(--input-border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>
-                      @{agent.name}
-                    </button>
-                  ))}
-                  <button type="button" onClick={handleCouncilRound} disabled={!chatInput.trim() || isCouncilLoading} className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-1 text-[9px] text-violet-300 disabled:opacity-40 cursor-pointer">{isCouncilLoading ? 'Consulting…' : 'Ask council'}</button>
-                </div>
-                <div 
-                  className="w-full border rounded-2xl p-2.5 shadow-sm transition-all text-left flex gap-2 items-center focus-within:ring-2 focus-within:ring-emerald-500/10 focus-within:border-emerald-500/40 focus-within:shadow-[0_0_12px_rgba(175,234,147,0.06)]"
-                  style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}
-                >
-                  <input
-                    type="text"
-                    className="w-full bg-transparent border-none outline-none text-xs text-[var(--text-main)] placeholder-zinc-400 px-1 py-1"
-                    placeholder={`Continue the discussion with ${activeAgent.name}...`}
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleSendMessage();
-                      }
-                    }}
-                    disabled={isLoading}
-                  />
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="max-w-44 truncate rounded-md border border-[var(--input-border)] px-2 py-1 text-[10px] font-mono text-[var(--text-muted)]" title={`Replying to ${activeAgent.name} using ${getRoleModelLabel(activeAgent.id)}`}>
-                      {activeAgent.name} · {getRoleModelLabel(activeAgent.id)}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={isLoading || !chatInput.trim()}
-                      onClick={handleSendMessage}
-                      className={`w-7 h-7 rounded-full flex items-center justify-center font-bold transition-all duration-150 cursor-pointer shrink-0 ${
-                        isLoading || !chatInput.trim()
-                          ? 'bg-emerald-500/20 text-zinc-600 cursor-not-allowed'
-                          : 'bg-emerald-500 text-slate-950 hover:scale-[1.05] hover:brightness-110 active:scale-[0.96] shadow-sm'
-                      }`}
-                      title="Send Message"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="12" x2="12" y1="19" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-                    </button>
-                  </div>
-                </div>
-
-                {decisions.length > 0 && <div className="flex gap-2">
-                  <button
-                    onClick={handleHatchPrompt}
-                    disabled={isCompiling}
-                    className={`flex-1 py-2.5 rounded-xl font-bold transition text-xs cursor-pointer flex items-center justify-center ${
-                      readyToHatch || isAiReady
-                        ? 'bg-emerald-500 text-black border border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:brightness-105'
-                        : 'bg-zinc-800 border border-zinc-700 text-zinc-500 cursor-not-allowed'
-                    }`}
-                  >
-                    {isCompiling ? (
-                      <span className="flex items-center justify-center gap-1.5">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="animate-spin"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10c0 2-3 3-3 3"/></svg>
-                        Gathering constraints...
-                      </span>
-                    ) : (
-                      <span className="flex items-center justify-center gap-1.5">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.3 15.3a2.82 2.82 0 0 1 0 4c-1 1-2.5 1-3.5 0L2.3 3.8a2.82 2.82 0 0 1 0-4c1-1 2.5-1 3.5 0Z"/><path d="m5.6 7.2 1.4-1.4"/><path d="m7.2 10.4 1.4-1.4"/><path d="m10.4 12 1.4-1.4"/><path d="m12 15.2 1.4-1.4"/><path d="m15.2 16.8 1.4-1.4"/></svg>
-                        Create build handoff
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    onClick={() => setIsPreviewOpen(prev => !prev)}
-                    className="px-3 rounded-xl border text-xs font-semibold hover:bg-zinc-800 transition cursor-pointer"
-                    style={{ borderColor: 'var(--input-border)', color: 'var(--text-main)' }}
-                  >
-                    {isPreviewOpen ? 'Hide Preview' : 'Show Preview'}
-                  </button>
-                </div>}
-              </div>
-
-            </div>
-          )}
-
-        </div>
-      </main>
-
-      {/* 3. COLLAPSIBLE RIGHT PREVIEW PANEL */}
-      <section
-        className={`border-l flex flex-col transition-all duration-300 ease-in-out fixed lg:static inset-y-0 right-0 z-30 h-full lg:h-screen shrink-0 relative ${
-          isPreviewOpen 
-            ? 'w-full sm:w-[400px] lg:w-[400px] opacity-100 translate-x-0' 
-            : 'w-0 opacity-0 overflow-hidden border-l-0 translate-x-full lg:translate-x-0'
-        }`}
-        style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)' }}
-      >
-        <div className="p-4 flex flex-col h-full overflow-y-auto justify-start">
-          {/* Header Close button & Title */}
-          <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b shrink-0" style={{ borderColor: 'var(--glass-border)' }}>
-            <span className="text-xs font-bold text-[var(--text-main)] font-mono uppercase tracking-wider">Project work</span>
-            <button
-              onClick={() => setIsPreviewOpen(false)}
-              className="p-1 rounded text-zinc-400 hover:text-white transition cursor-pointer hover:bg-[var(--choice-hover)] flex items-center justify-center"
-              title="Close output"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-            </button>
-          </div>
-          
-          <ProjectWork key={activeFolder} project={activeFolder} onContext={setProjectContext} />
-          {versions.length === 0 && !isCompiling ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto select-none">
-              <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow border relative" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
-                <span className="text-xl">✦</span>
-                <span className="absolute -bottom-1 -right-1 flex h-2.5 w-2.5"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span></span>
-              </div>
-              <div className="space-y-1.5 mt-4">
-                <h4 className="text-[12px] font-bold text-[var(--text-main)]">Your project is in discovery</h4>
-                <p className="text-[10px] max-w-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  Start with a decision. The team will turn the conversation into milestones, tasks, and implementation artifacts.
-                </p>
-              </div>
-
-              {/* Project board starter cards */}
-              <div className="w-full space-y-2 pt-6 text-left max-w-xs">
-                <div className="text-[8px] uppercase font-mono tracking-wider text-[var(--text-dim)] font-semibold mb-2">Team workspace</div>
-                {[
-                  { title: 'Current milestone', desc: 'Discovery — define the first valuable outcome' },
-                  { title: 'Decisions', desc: decisions.length ? `${decisions.length} decision${decisions.length === 1 ? '' : 's'} recorded` : 'No decisions recorded yet' },
-                  { title: 'Next action', desc: `Ask ${activeAgent.name} to frame the first decision` },
-                  { title: 'Artifacts', desc: 'Plans and build handoffs appear after the team agrees' }
-                ].map((sec) => (
-                  <div key={sec.title} className="p-2 border rounded-lg" style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--choice-bg)' }}>
-                    <div className="text-[9px] font-bold text-[var(--text-muted)] flex items-center gap-1.5">
-                      <div className="w-1 h-1 rounded-full bg-[var(--text-dim)] opacity-40 shrink-0" />
-                      <span>{sec.title}</span>
-                    </div>
-                    <div className="text-[8px] text-[var(--text-dim)] pl-2.5 mt-0.5">{sec.desc}</div>
-                  </div>
-                ))}
-                {decisions.length > 0 && (
-                  <div className="pt-2 space-y-1.5">
-                    <button onClick={copyOpenCodeHandoff} className="w-full rounded-lg bg-emerald-500 px-3 py-2 text-[10px] font-bold text-slate-950 hover:brightness-105 transition cursor-pointer">
-                      {handoffCopied ? 'Copied for OpenCode ✓' : 'Copy task for OpenCode'}
-                    </button>
-                    <button onClick={downloadOpenCodeHandoff} className="w-full rounded-lg border px-3 py-2 text-[10px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] transition cursor-pointer" style={{ borderColor: 'var(--input-border)' }}>
-                      Download task (.md)
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Controls bar */}
-              <div>
-                <div className="flex flex-col gap-2 pb-3 border-b mb-3" style={{ borderColor: 'var(--glass-border)' }}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    {/* View mode tabs */}
-                    <div className="flex items-center gap-1 p-1 rounded-xl border text-[10px]" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
-                      <button
-                        onClick={() => setActivePreviewTab('spec')}
-                        className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer select-none ${activePreviewTab === 'spec' ? 'tab-active' : 'tab-inactive'}`}
-                      >
-                        <span className="flex items-center gap-1">
-                          <SvgIcon name="document" className="w-3 h-3 shrink-0" />
-                          <span>Spec Sheet</span>
-                        </span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          setActivePreviewTab('workspace');
-                          setSelectedFile(null);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer select-none ${activePreviewTab === 'workspace' ? 'tab-active' : 'tab-inactive'}`}
-                      >
-                        <span className="flex items-center gap-1">
-                          <SvgIcon name="folder" className="w-3 h-3 shrink-0" />
-                          <span>File Explorer</span>
-                        </span>
-                      </button>
-                    </div>
-
-                    {/* Output format selectors (Only visible in Spec tab) */}
-                    {activePreviewTab === 'spec' && (
-                      <div className="flex items-center gap-1 p-1 rounded-xl border text-[10px]" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
-                        <button
-                          onClick={() => setOutputFormat('standard')}
-                          className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer select-none ${outputFormat === 'standard' ? 'tab-active' : 'tab-inactive'}`}
-                        >
-                          Standard
-                        </button>
-                        <button
-                          onClick={() => setOutputFormat('cursorrules')}
-                          className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer select-none ${outputFormat === 'cursorrules' ? 'tab-active' : 'tab-inactive'}`}
-                        >
-                          .cursorrules
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Checkpoints */}
-                  {versions.length > 1 && (
-                    <div className="flex items-center gap-1.5 p-1 rounded-xl border text-[9px] w-fit" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
-                      <span className="text-[8px] text-zinc-500 uppercase font-bold tracking-tight px-1">Checkpoints:</span>
-                      {versions.map((_, idx) => (
-                        <button
-                          key={idx}
-                          onClick={() => {
-                            setCurrentVersionIdx(idx);
-                            setSelectedFile(null);
-                          }}
-                          className={`px-1.5 py-0.5 rounded font-mono font-bold transition cursor-pointer ${currentVersionIdx === idx ? 'bg-emerald-500 text-white' : 'text-zinc-400'}`}
-                        >
-                          v{idx + 1}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Actions: Copy & Download (Only visible in Spec tab) */}
-                {activePreviewTab === 'spec' && (
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-[10px] font-mono text-zinc-400 font-bold uppercase tracking-wider">Compiled Output</span>
-                    <div className="flex items-center gap-1.5">
-                      <button onClick={downloadMarkdown} className="px-2 py-1 rounded border text-[9px] font-medium hover:bg-zinc-800 transition cursor-pointer" style={{ borderColor: 'var(--input-border)', color: 'var(--text-main)' }}>
-                        Download
-                      </button>
-                      <button onClick={copyToClipboard} className="px-2 py-1 rounded border text-[9px] font-medium hover:bg-zinc-800 transition cursor-pointer" style={{ borderColor: 'var(--input-border)', color: 'var(--text-main)' }}>
-                        {copied ? "Copied! ✓" : "Copy"}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Token savings statistics (Only visible in Spec tab) */}
-                {activePreviewTab === 'spec' && (
-                  <div className="mb-3 p-2.5 border rounded-xl text-[9px] font-mono flex flex-wrap justify-between items-center gap-2" style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
-                    <div>
-                      <span className="text-emerald-500 font-semibold inline-flex items-center gap-1">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="fill-emerald-500 stroke-none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                        ~{stats?.saved?.toLocaleString()} Tokens Optimized
-                      </span>
-                      <span className="ml-1 font-light" style={{ color: 'var(--text-muted)' }}>(~${stats?.dollars} Context saved)</span>
-                    </div>
-                    <span className="px-1 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
-                      v{currentVersionIdx + 1}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Compiled Output Viewbox */}
-              <div className="flex-1 rounded-xl p-3 overflow-y-auto border border-white/[0.08] leading-relaxed shadow-inner relative flex flex-col justify-between" style={{ backgroundColor: 'var(--code-bg)' }}>
-                {isCompiling ? (
-                  <div className="space-y-4 animate-pulse p-2 font-sans select-none flex-1">
-                    <div className="flex items-center gap-2 text-emerald-400 text-[10px] font-semibold uppercase tracking-wider mb-4 bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/20 w-fit">
-                      <span className="flex items-center gap-1.5">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="animate-spin"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10c0 2-3 3-3 3"/></svg>
-                        Archiving & generating prompt template...
-                      </span>
-                    </div>
-                    <div className="space-y-2 pt-2">
-                      <div className="h-2 bg-white/[0.1] rounded w-1/4 mb-3"></div>
-                      <div className="h-1.5 bg-white/[0.05] rounded w-3/4"></div>
-                      <div className="h-1.5 bg-white/[0.05] rounded w-1/2"></div>
-                    </div>
-                  </div>
-                ) : activePreviewTab === 'spec' ? (
-                  /* TAB A: SPEC SHEET VIEW */
-                  <div className="flex-1 flex flex-col min-h-0 overflow-y-auto space-y-5">
-                    {/* Prompt Quality Panel */}
-                    {(() => {
-                      const analysis = analyzePromptQuality(currentPromptContent, promptMode, promptDetail, agentType, selectedStack, dataRequirement);
-                      if (!analysis) return null;
-                      return (
-                        <div className="p-3 border rounded-xl space-y-2 select-none text-[10px] shrink-0 font-sans" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--choice-bg)' }}>
-                          <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: 'var(--glass-border)' }}>
-                            <span className="font-bold text-[var(--text-main)] flex items-center gap-1.5">
-                              <SvgIcon name="idea" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                              <span>Prompt Quality Analysis</span>
-                            </span>
-                            <span className="font-mono text-[9px] text-[var(--text-muted)]">
-                              Estimated Size: <strong className="text-emerald-500 font-semibold">{analysis.tokenEstimate.toLocaleString()} tokens</strong>
-                            </span>
-                          </div>
-                          
-                          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[9px] pt-1">
-                            <div className="flex items-center justify-between">
-                              <span style={{ color: 'var(--text-muted)' }}>Architecture Clarity:</span>
-                              <span className="font-bold text-emerald-500">{analysis.grades.architecture}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span style={{ color: 'var(--text-muted)' }}>Scope Control:</span>
-                              <span className="font-bold text-emerald-500">{analysis.grades.scope}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span style={{ color: 'var(--text-muted)' }}>Database Consistency:</span>
-                              <span className={`font-bold ${analysis.grades.database === 'Fair' ? 'text-amber-500' : 'text-emerald-500'}`}>{analysis.grades.database}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span style={{ color: 'var(--text-muted)' }}>Security Guidance:</span>
-                              <span className={`font-bold ${analysis.grades.security === 'Fair' ? 'text-amber-500' : 'text-emerald-500'}`}>{analysis.grades.security}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span style={{ color: 'var(--text-muted)' }}>Token Efficiency:</span>
-                              <span className="font-bold text-emerald-500">{analysis.grades.token}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span style={{ color: 'var(--text-muted)' }}>Verification Quality:</span>
-                              <span className="font-bold text-emerald-500">{analysis.grades.verification}</span>
-                            </div>
-                          </div>
-                          <div className="text-[8px] text-[var(--text-dim)] pt-1 text-center font-mono italic">
-                            {analysis.recommendation}
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Spec Text Content */}
-                    <div className="font-mono text-[10px] text-emerald-400 select-all whitespace-pre-wrap p-2.5 rounded-lg border flex-1" style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--choice-bg)' }}>
-                      {cleanMarkdownForDisplay(currentPromptContent)}
-                    </div>
-
-                    {/* Follow-Up Prompts Section */}
-                    {(() => {
-                      const followUps = getFollowUpPrompts(promptMode, appName, selectedStack);
-                      return (
-                        <div className="mt-6 border-t pt-4 space-y-2.5 shrink-0 text-left font-sans" style={{ borderColor: 'var(--glass-border)' }}>
-                          <h5 className="text-[10px] uppercase font-mono tracking-wider font-bold text-[var(--text-main)] flex items-center gap-1.5">
-                            <SvgIcon name="document" className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                            <span>Optional Follow-Up Prompts</span>
-                          </h5>
-                          <p className="text-[9px] text-[var(--text-muted)] leading-relaxed">
-                            Pasting the full master spec repeatedly wastes token context. Use these targeted instructions for subsequent edits:
-                          </p>
-                          <div className="space-y-2">
-                            {followUps.map((fu) => (
-                              <div key={fu.title} className="p-2.5 border rounded-lg flex flex-col gap-1.5" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--choice-bg)' }}>
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[9px] font-bold text-[var(--text-main)]">{fu.title}</span>
-                                  <button
-                                    onClick={() => {
-                                      navigator.clipboard.writeText(fu.prompt);
-                                      alert(`Copied: ${fu.title}`);
-                                    }}
-                                    className="px-2 py-0.5 rounded text-[8px] font-bold text-emerald-450 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 cursor-pointer"
-                                  >
-                                    Copy
-                                  </button>
-                                </div>
-                                <pre className="text-[8px] text-[var(--text-muted)] font-mono whitespace-pre-wrap leading-normal select-all bg-black/20 p-2 rounded border border-[var(--input-border)] max-h-[80px] overflow-y-auto">
-                                  {fu.prompt}
-                                </pre>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                ) : (
-                  /* TAB B: WORKSPACE FILE EXPLORER VIEW */
-                  (() => {
-                    const validation = validateFileTags(currentPromptContent);
-                    const parsedFiles = parseCodebaseFiles(currentPromptContent);
-                    const fileList = Object.keys(parsedFiles);
-
-                    if (fileList.length === 0) {
-                      if (!validation.isValid) {
-                        return (
-                          <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-4 my-auto select-none font-sans">
-                            <SvgIcon name="warning" className="w-8 h-8 text-rose-500 shrink-0" />
-                            <h5 className="text-[11px] font-bold text-zinc-350">Workspace Construction Failed</h5>
-                            <p className="text-[10px] max-w-xs text-zinc-500 leading-normal">
-                              We detected malformed codebase tags in the generated prompt, making it impossible to render the file tree:
-                            </p>
-                            <div className="w-full text-left p-3 bg-rose-500/10 border border-rose-500/25 rounded-lg text-[9px] text-rose-400 font-mono space-y-1 overflow-x-auto max-h-[150px]">
-                              {validation.errors.map((err, idx) => (
-                                <div key={idx}>• {err}</div>
-                              ))}
-                            </div>
-                          </div>
-                        );
-                      }
-                      return (
-                        <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-4 my-auto select-none font-sans">
-                          <SvgIcon name="folder" className="w-8 h-8 text-zinc-400 shrink-0" />
-                          <h5 className="text-[11px] font-bold text-zinc-300">Workspace is Ephemeral</h5>
-                          <p className="text-[10px] max-w-xs text-zinc-500 leading-normal">
-                            No codebase components or files were structured in this checkpoint. Switch tab back to Spec Sheet or request a code feature.
-                          </p>
-                        </div>
-                      );
-                    }
-
-                    if (selectedFile) {
-                      const activeCode = parsedFiles[selectedFile] || '';
-                      
-                      const handleEditCode = (newCode) => {
-                        const updatedPrompt = updateFileContentInPrompt(currentPromptContent, selectedFile, newCode);
-                        const updatedVersions = [...versions];
-                        updatedVersions[currentVersionIdx] = updatedPrompt;
-                        setVersions(updatedVersions);
-                      };
-
-                      return (
-                        <div className="flex-1 flex flex-col h-full text-left font-sans animate-fade-in space-y-2">
-                          {/* File editor controls */}
-                          <div className="flex items-center justify-between pb-2 border-b border-zinc-800 shrink-0">
-                            <button
-                              onClick={() => setSelectedFile(null)}
-                              className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] text-zinc-300 transition cursor-pointer font-bold inline-flex items-center gap-1"
-                            >
-                              ← Tree
-                            </button>
-                            <div className="flex flex-col items-center max-w-[180px]">
-                              <span className="text-[10px] font-mono text-zinc-350 font-bold truncate w-full text-center">{selectedFile.split('/').pop()}</span>
-                              <span className="text-[7px] font-mono text-emerald-400 uppercase tracking-wider font-bold">Editing Live</span>
-                            </div>
-                            <button
-                              onClick={() => {
-                                navigator.clipboard.writeText(activeCode);
-                                alert(`Copied code for ${selectedFile}`);
-                              }}
-                              className="px-2 py-1 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-[9px] text-emerald-450 border border-emerald-500/20 transition cursor-pointer font-bold"
-                            >
-                              Copy
-                            </button>
-                          </div>
-                          {/* Code edit Monaco Editor */}
-                          <div className="flex-1 w-full rounded-lg overflow-hidden border border-zinc-850 bg-zinc-950/80 p-1" style={{ minHeight: '380px' }}>
-                            <Editor
-                              height="380px"
-                              language={getLanguageFromFilename(selectedFile)}
-                              theme={theme === 'dark' ? 'vs-dark' : 'light'}
-                              value={activeCode}
-                              onChange={(val) => handleEditCode(val || '')}
-                              loading={<div className="p-4 text-[10px] text-zinc-500 font-mono">Loading Monaco Editor...</div>}
-                              options={{
-                                fontSize: 10,
-                                fontFamily: 'Plus Jakarta Sans, monospace',
-                                minimap: { enabled: false },
-                                lineNumbers: 'on',
-                                scrollbar: {
-                                  vertical: 'auto',
-                                  horizontal: 'auto'
-                                },
-                                automaticLayout: true,
-                                readOnly: false,
-                                contextmenu: false,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    // Render File Explorer directory tree list
-                    const tree = buildFileTree(parsedFiles);
-                    return (
-                      <div className="flex-1 flex flex-col h-full text-left font-sans select-none animate-fade-in">
-                        {!validation.isValid && (
-                          <div className="mb-3 p-2.5 bg-amber-500/10 border border-amber-500/25 rounded-lg text-[9px] text-amber-400 font-sans leading-normal">
-                            <div className="font-bold flex items-center gap-1.5 mb-1">
-                              <SvgIcon name="warning" className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                              <span>Codebase Parsing Issues Detected</span>
-                            </div>
-                            <ul className="list-disc list-inside font-mono text-[8px] space-y-0.5 opacity-90">
-                              {validation.errors.map((err, idx) => (
-                                <li key={idx} className="truncate" title={err}>{err}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                        <span className="text-[9px] uppercase font-mono tracking-wider font-bold block mb-2 text-zinc-500">Root Directory</span>
-                        <div className="flex-1 overflow-y-auto space-y-1 pr-1">
-                          {Object.values(tree).map((node) => (
-                            <FileNode
-                              key={node.path}
-                              node={node}
-                              onSelectFile={(path) => setSelectedFile(path)}
-                              selectedFile={selectedFile}
-                              openFolders={openFolders}
-                              toggleFolder={toggleFolder}
-                            />
-                          ))}
-                        </div>
-                        <div className="mt-3 p-2.5 rounded-lg border border-zinc-800/80 bg-zinc-900/40 text-[9px] text-zinc-500 leading-normal flex items-start gap-1.5">
-                          <SvgIcon name="idea" className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                          <span>Click on directories to expand folders, or files to inspect/copy codebase segments.</span>
-                        </div>
-                      </div>
-                    );
-                  })()
-                )}
-              </div>
-
-              {/* Continuous Prompt Refinements input */}
-              <div className="space-y-2 pt-3 border-t shrink-0" style={{ borderColor: 'var(--glass-border)' }}>
-                <span className="text-[8px] uppercase font-mono tracking-wider font-semibold flex items-center gap-1" style={{ color: 'var(--text-dim)' }}>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-amber-500"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                  Adjust Prompt Constraints
-                </span>
-                <form onSubmit={handleRefinePrompt} className="flex gap-1.5">
-                  <input
-                    type="text"
-                    className="liquid-input text-[11px] !p-1.5"
-                    placeholder="Request prompt edits (e.g. Add Zod schemas)..."
-                    value={refinementInput}
-                    onChange={(e) => setRefinementInput(e.target.value)}
-                    disabled={isCompiling}
-                  />
-                  <button
-                    type="submit"
-                    disabled={isCompiling || !refinementInput.trim()}
-                    className="liquid-btn-primary text-xs !py-1.5 !px-3 shrink-0 shadow-md"
-                  >
-                    {isCompiling ? '...' : 'Refine'}
-                  </button>
-                </form>
-              </div>
-            </>
-          )}
-
-        </div>
-      </section>
-
-      {/* Model settings configuration modal — full-screen scrollable sheet */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-hidden bg-black/80 backdrop-blur-md animate-fade-in">
-          <div className="h-full w-full">
-          <div className="liquid-glass-card relative mx-auto flex h-[100dvh] w-full max-w-none flex-col overflow-hidden shadow-2xl !p-5 sm:!p-6" style={{ borderRadius: 0, border: 'none' }}>
-            <div className="flex items-center justify-between pb-2 border-b mb-3" style={{ borderColor: 'var(--input-border)' }}>
-              <div className="flex items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-amber-500"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                <h3 className="text-base font-bold tracking-tight" style={{ color: 'var(--text-main)' }}>
-                  Connect your AI
-                </h3>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-[10px] uppercase font-mono px-2 py-1 rounded font-semibold border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-main)' }}>
-                  {customKeys[provider] ? `${provider.toUpperCase()} connected` : 'BYOK'}
-                </span>
-                <button type="button" onClick={() => setIsModalOpen(false)} className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)] cursor-pointer" aria-label="Close AI connections">✕</button>
-              </div>
-            </div>
-
-            <div className="text-xs leading-relaxed font-light mb-3" style={{ color: 'var(--text-muted)' }}>
-              <p>
-                Connect provider keys once, then assign any connected model to your AI team. Keys are used only for requests you initiate.
-              </p>
-            </div>
-
-            <div className="mb-3 flex w-fit gap-1 rounded-lg border p-1" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
-              <button type="button" onClick={() => setSettingsView('connection')} className={`rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${settingsView === 'connection' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>1. Connections</button>
-              <button type="button" onClick={() => {
-                setSettingsView('team');
-                Object.keys(customKeys).forEach((providerId) => {
-                  if (!liveModels[providerId]?.length) fetchLiveModels(providerId);
-                });
-              }} className={`rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${settingsView === 'team' ? 'bg-emerald-500 text-slate-950' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>2. Team roles</button>
-            </div>
-
-            <div className={`${settingsView === 'connection' ? 'grid xl:grid-cols-[minmax(250px,0.75fr)_minmax(0,1.45fr)]' : 'block'} min-h-0 flex-1 gap-4`}>
-            <aside className={`${settingsView === 'connection' ? 'block xl:row-span-2' : 'hidden'} rounded-xl border p-1.5`} style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
-              <div className="px-2 pb-1 pt-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--text-dim)]">Providers</div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {[
-                { id: 'google', name: 'Google Gemini' },
-                { id: 'anthropic', name: 'Anthropic Claude' },
-                { id: 'openai', name: 'OpenAI' },
-                { id: 'groq', name: 'Groq' },
-                { id: 'deepseek', name: 'DeepSeek' },
-                { id: 'grok', name: 'xAI Grok' },
-                { id: 'kimi', name: 'Moonshot AI (Kimi)' },
-                { id: 'mistral', name: 'Mistral AI' },
-                { id: 'together', name: 'Together AI' },
-                { id: 'perplexity', name: 'Perplexity' },
-                { id: 'openrouter', name: 'OpenRouter' },
-                { id: 'ollama', name: 'Ollama (Local)' }
-              ].map((prov) => {
-                const isProviderConnected = prov.id === 'ollama' || Boolean(customKeys[prov.id]);
-                return (
+          {!(isChatFresh && workItems.length === 0 && activeView === 'work') && (
+            <div className="flex w-fit flex-wrap items-center gap-1 rounded-lg border border-[var(--glass-border)] bg-[var(--bg-surface)] p-1" role="group" aria-label="Work filters">
+              {filterOptions.map((option) => (
                 <button
-                  key={prov.id}
+                  key={option.id}
                   type="button"
-                  onClick={() => {
-                    setProvider(prov.id);
-                    setTempKeyInput(customKeys[prov.id] || '');
-                    const models = effectiveModels(prov.id);
-                    if (models.length > 0) {
-                      setModelId(models[0].id);
-                    }
-                    if (customKeys[prov.id]) fetchLiveModels(prov.id);
-                  }}
-                  className={`py-2 px-2.5 rounded-lg text-xs font-medium transition cursor-pointer flex items-center justify-between gap-2 ${
-                    provider === prov.id 
-                      ? 'bg-emerald-500 text-white shadow-sm font-bold scale-[1.01]' 
-                      : isProviderConnected ? 'text-emerald-300 bg-emerald-500/5 hover:bg-emerald-500/10' : 'text-zinc-400 hover:text-white'
-                  }`}
+                  aria-pressed={workFilter === option.id}
+                  onClick={() => setWorkFilter(option.id)}
+                  className={`rounded-md px-2.5 py-1 text-[12px] transition-colors ${workFilter === option.id ? 'bg-[var(--choice-hover)] font-medium text-[var(--text-main)]' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}
                 >
-                  <span>{prov.name}</span>
-                  <span className="flex shrink-0 items-center gap-1 text-[9px] font-mono uppercase">
-                    <span className={`h-2 w-2 rounded-full ${isProviderConnected ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-zinc-600'}`} />
-                    {isProviderConnected ? 'Active' : 'Not set'}
-                  </span>
+                  {option.label}
                 </button>
-                );
-              })}
+              ))}
             </div>
-            </aside>
+          )}
 
-            <div className={`${settingsView === 'team' ? 'block' : 'hidden'} mb-4 rounded-xl border p-4 space-y-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs uppercase tracking-wider font-bold text-emerald-400">Team assignments</span>
-                <span className="text-xs text-[var(--text-dim)]">Choose a live model, or use a custom ID</span>
-              </div>
-              {STUDIO_AGENTS.map((agent) => {
-                const assignment = roleAssignments[agent.id];
-                const assignedModels = effectiveModels(assignment.provider);
-                const isConnected = assignment.provider === 'ollama' || Boolean(customKeys[assignment.provider]);
-                const hasKnownModel = assignedModels.some((model) => model.id === assignment.modelId);
-                return (
-                  <div key={agent.id} className="grid grid-cols-1 gap-3 rounded-xl border p-3 md:grid-cols-[minmax(220px,1fr)_180px_minmax(280px,1.35fr)] md:items-center" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-black ${
-                        agent.accent === 'violet' ? 'bg-violet-500/20 text-violet-300' :
-                        agent.accent === 'sky' ? 'bg-sky-500/20 text-sky-300' :
-                        agent.accent === 'amber' ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'
-                      }`}>{agent.name.slice(0, 1)}</span>
-                      <span className="min-w-0">
-                        <span className="flex items-center gap-2 text-sm font-semibold text-[var(--text-main)]">{agent.name}<span className={`text-[10px] font-mono font-normal ${isConnected ? 'text-emerald-400' : 'text-amber-400'}`}>{isConnected ? '● Ready' : '● Needs key'}</span></span>
-                        <span className="block truncate text-xs text-[var(--text-muted)]">{agent.role}</span>
-                        <span className="block truncate text-[10px] text-[var(--text-dim)]">{agent.summary}</span>
-                      </span>
-                    </div>
-                    <select value={assignment.provider} onChange={(e) => {
-                      const nextProvider = e.target.value;
-                      const nextModel = effectiveModels(nextProvider)?.[0]?.id || '';
-                      setRoleAssignments((current) => {
-                        const updated = { ...current, [agent.id]: { provider: nextProvider, modelId: nextModel } };
-                        localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
-                        return updated;
-                      });
-                      if (customKeys[nextProvider]) fetchLiveModels(nextProvider);
-                    }} className="rounded-md border px-2 py-2 bg-[var(--choice-bg)] border-[var(--input-border)] text-sm text-[var(--text-main)] cursor-pointer">
-                      {Object.keys(PROVIDER_MODELS).map((providerId) => <option key={providerId} value={providerId}>{PROVIDER_LABELS[providerId] || providerId}</option>)}
-                    </select>
-                    <div className="min-w-0">
-                      <select
-                        value={hasKnownModel ? assignment.modelId : '__custom__'}
-                        onChange={(e) => {
-                          if (e.target.value === '__custom__') return;
-                          setRoleAssignments((current) => {
-                            const updated = { ...current, [agent.id]: { ...current[agent.id], modelId: e.target.value } };
-                            localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
-                            return updated;
-                          });
-                        }}
-                        aria-label={`${agent.name} model`}
-                        className="w-full rounded-md border px-2 py-2 bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--text-main)] font-mono text-sm cursor-pointer"
-                      >
-                        {assignedModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
-                        <option value="__custom__">Custom model ID…</option>
-                      </select>
-                      {!hasKnownModel && (
-                        <input
-                          value={assignment.modelId}
-                          onChange={(e) => setRoleAssignments((current) => {
-                            const updated = { ...current, [agent.id]: { ...current[agent.id], modelId: e.target.value } };
-                            localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
-                            return updated;
-                          })}
-                          placeholder="Enter model ID"
-                          aria-label={`${agent.name} custom model ID`}
-                          className="mt-2 w-full rounded-md border px-2 py-2 bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--text-main)] font-mono text-sm"
-                        />
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className={`${settingsView === 'connection' ? 'flex xl:col-start-2 xl:row-start-1' : 'hidden'} flex-wrap items-center justify-between gap-2 rounded-xl border p-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
-              <span className="!text-[11px] text-[var(--text-muted)]">{modelsStatus || 'Model lists load live from your provider — built-in lists are only a fallback, and any model ID can be typed.'}</span>
-              <button
-                type="button"
-                onClick={() => fetchLiveModels(provider)}
-                disabled={isFetchingModels}
-                className="shrink-0 cursor-pointer rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 !text-[11px] font-semibold text-emerald-400 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isFetchingModels ? 'Loading models…' : `Load live ${provider} models`}
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveKey} className={`${settingsView === 'connection' ? 'block xl:col-start-2 xl:row-start-2' : 'hidden'} space-y-2 rounded-xl border p-3`} style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}>
-              <div>
-                <label className="block !text-[11px] font-mono uppercase tracking-wider mb-1 font-semibold">
-                  Paste API Key:
+          {activeView === 'tasks' && isNewTaskOpen && (
+            <form onSubmit={createTask} className="space-y-3 rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)] p-4">
+              <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_160px]">
+                <label className="space-y-1">
+                  <span className="block text-[12px] font-medium text-[var(--text-muted)]">Task title</span>
+                  <input required aria-label="Task title" maxLength={200} className="liquid-input" value={newTaskTitle} onChange={(event) => setNewTaskTitle(event.target.value)} placeholder="What should be built?" />
                 </label>
-                <input
-                  type={provider === 'ollama' ? "text" : "password"}
-                  disabled={provider === 'ollama'}
-                  placeholder={
-                    provider === 'google' ? "Paste key (e.g., AIzaSy...)" :
-                      provider === 'anthropic' ? "Paste key (e.g., sk-ant-...)" :
-                        provider === 'openrouter' ? "Paste key (e.g., sk-or-v1-...)" :
-                          provider === 'ollama' ? "No key needed (Localhost)" :
-                            "Paste key (e.g., sk-...)"
-                  }
-                  value={provider === 'ollama' ? "" : tempKeyInput}
-                  onChange={(e) => setTempKeyInput(e.target.value)}
-                  className="liquid-input font-mono !text-[12px] !py-1.5"
-                />
-                
-                {provider !== 'ollama' && (
-                  <>
-                    <div className="!text-[11px] pt-1 pl-0.5">
-                      <a 
-                        href={getApiKeyLink()} 
-                        target="_blank" 
-                        rel="noopener noreferrer" 
-                        className="text-emerald-500 hover:text-emerald-400 font-semibold underline inline-flex items-center gap-1"
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="mr-0.5"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3M17 6l3 3"/></svg>
-                        Get your {getActiveModelLabel()} API Key ↗
-                      </a>
-                    </div>
-
-                    <div className="space-y-1 mt-2 text-left border-t pt-2" style={{ borderColor: 'var(--glass-border)' }}>
-                      <label className="block !text-[10px] font-mono uppercase tracking-wider font-semibold">
-                        Daily request reminder:
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          min="5"
-                          max="1000"
-                          value={byokSafetyBudget}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value) || 50;
-                            setByokSafetyBudget(val);
-                            localStorage.setItem('vibe_hatch_byok_budget', val.toString());
-                          }}
-                          className="liquid-input font-mono !text-[12px] w-24 !p-1.5"
-                        />
-                        <span className="!text-[11px] text-zinc-500">
-                          requests. Warns you as usage approaches this limit.
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1 mt-2 text-left border-t pt-2" style={{ borderColor: 'var(--glass-border)' }}>
-                      <label className="block !text-[10px] font-mono uppercase tracking-wider font-semibold">
-                        Daily token reminder:
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          min="1000"
-                          max="10000000"
-                          step="1000"
-                          value={byokTokenBudget}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value) || 100000;
-                            setByokTokenBudget(val);
-                            localStorage.setItem('vibe_hatch_byok_token_budget', val.toString());
-                          }}
-                          className="liquid-input font-mono !text-[12px] w-28 !p-1.5"
-                        />
-                        <span className="!text-[11px] text-zinc-500">
-                          tokens. Warns you as token consumption approaches this limit.
-                        </span>
-                      </div>
-                    </div>
-                  </>
-                )}
+                <label className="space-y-1">
+                  <span className="block text-[12px] font-medium text-[var(--text-muted)]">Owner</span>
+                  <select aria-label="Task owner" className="liquid-input" value={newTaskOwner} onChange={(event) => setNewTaskOwner(event.target.value)}>
+                    {['atlas', 'mira', 'kai', 'noor'].map((name) => <option key={name} value={name}>{name[0].toUpperCase() + name.slice(1)}</option>)}
+                  </select>
+                </label>
               </div>
-
-              <div className="sticky bottom-0 z-10 -mb-3 -mx-3 mt-2 flex items-center justify-end gap-3 border-t px-3 pb-3 pt-2 backdrop-blur-md sm:-mb-3 sm:-mx-3 sm:px-3 sm:pb-3" style={{ borderColor: 'var(--input-border)', backgroundColor: 'var(--glass-bg)' }}>
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 !text-[11px] font-medium rounded-lg transition cursor-pointer"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="liquid-btn-primary !text-[11px] !py-2 !px-5 shadow-md cursor-pointer flex items-center gap-1.5 justify-center">
-                  Activate Settings
-                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                </button>
+              <label className="block space-y-1">
+                <span className="block text-[12px] font-medium text-[var(--text-muted)]">Acceptance criteria</span>
+                <textarea required aria-label="Task acceptance criteria" maxLength={2000} rows={2} className="liquid-input" value={newTaskCriteria} onChange={(event) => setNewTaskCriteria(event.target.value)} placeholder="What observable result means this task is complete?" />
+              </label>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setIsNewTaskOpen(false)} className="rounded-lg px-3 py-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-main)]">Cancel</button>
+                <button type="submit" disabled={!newTaskTitle.trim() || !newTaskCriteria.trim()} className="rounded-lg bg-[var(--btn-primary-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--btn-primary-fg)] disabled:cursor-not-allowed disabled:opacity-45">Propose task</button>
               </div>
             </form>
+          )}
+
+          {isChatFresh && workItems.length === 0 && activeView === 'work' ? (
+            <div className="mx-auto mt-6 w-full max-w-3xl rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)] p-5 md:p-6">
+              <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">What should the team help decide?</h2>
+              <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[var(--text-muted)]">
+                Bring a product idea, a technical trade-off, or a problem. Start with one role or the full council.
+              </p>
+              <div className="mt-5">{renderComposer(true)}</div>
             </div>
+          ) : viewWorkItems.length > 0 ? (
+            <div className="overflow-hidden rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)]">
+              <div className="hidden border-b border-[var(--glass-border)] px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-dim)] md:grid md:grid-cols-[86px_76px_minmax(0,1fr)_124px_112px_88px] md:gap-3">
+                <span>ID</span>
+                <span>Type</span>
+                <span>Title</span>
+                <span>Status</span>
+                <span>Owner</span>
+                <span>Updated</span>
+              </div>
+              <div className="divide-y divide-[var(--glass-border)]">
+                {viewWorkItems.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={item.select}
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-[var(--choice-hover)] md:grid-cols-[86px_76px_minmax(0,1fr)_124px_112px_88px]"
+                  >
+                    <span className="hidden font-mono text-[11px] text-[var(--text-muted)] md:block">{item.id}</span>
+                    <span className="hidden text-[12px] text-[var(--text-muted)] md:block">{item.typeLabel}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] font-medium text-[var(--text-main)]">{item.title}</span>
+                      <span className="mt-0.5 block text-[11px] text-[var(--text-dim)] md:hidden">{item.id} · {item.owner} · {item.updated}</span>
+                    </span>
+                    <StatusPill label={item.status} tone={item.tone} />
+                    <span className="hidden truncate text-[12px] text-[var(--text-muted)] md:block">{item.owner}</span>
+                    <span className="hidden text-[12px] text-[var(--text-muted)] md:block">{item.updated}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-[var(--glass-border)] bg-[var(--bg-surface)] px-6 py-10 text-center">
+              <p className="mx-auto max-w-md text-[13px] leading-relaxed text-[var(--text-muted)]">
+                {workFilter !== 'all' ? 'Nothing matches this filter.' : renderEmptyQueueMessage()}
+              </p>
+              {workFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setWorkFilter('all')}
+                  className="mt-3 rounded-lg border border-[var(--input-border)] px-3 py-1.5 text-[12px] text-[var(--text-main)] hover:bg-[var(--choice-hover)]"
+                >
+                  Show all
+                </button>
+              )}
+              {workFilter === 'all' && (activeView === 'work' || activeView === 'plans' || activeView === 'decisions') ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveView('team')}
+                  className="mt-3 rounded-lg border border-[var(--input-border)] px-3 py-1.5 text-[12px] text-[var(--text-main)] hover:bg-[var(--choice-hover)]"
+                >
+                  Open team room
+                </button>
+              ) : workFilter === 'all' && activeView === 'tasks' ? (
+                <button
+                  type="button"
+                  onClick={() => setIsNewTaskOpen(true)}
+                  className="mt-3 rounded-lg bg-[var(--btn-primary-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--btn-primary-fg)]"
+                >
+                  Add task
+                </button>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderBudgetsView = () => {
+    const requestRatio = byokSafetyBudget > 0 ? Math.min(100, (byokRequestsToday / byokSafetyBudget) * 100) : 0;
+    const tokenRatio = byokTokenBudget > 0 ? Math.min(100, (byokTokensToday / byokTokenBudget) * 100) : 0;
+    const saveNumber = (key, value, setter) => {
+      const parsed = parseInt(value, 10);
+      if (!Number.isFinite(parsed)) return;
+      setter(parsed);
+      localStorage.setItem(key, String(parsed));
+    };
+    return (
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 md:px-8">
+        <div className="mx-auto w-full max-w-3xl space-y-5">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Budgets</h1>
+            <p className="mt-1 text-[13px] text-[var(--text-muted)]">Daily BYOK usage reminders for requests you initiate.</p>
           </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <section className="rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)] p-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-[13px] font-semibold">Requests today</h2>
+                <span className="font-mono text-[12px] text-[var(--text-muted)]">{byokRequestsToday} / {byokSafetyBudget}</span>
+              </div>
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--choice-hover)]">
+                <div className="h-full rounded-full bg-[var(--accent-text)]" style={{ width: `${requestRatio}%` }} />
+              </div>
+              <label className="mt-4 block space-y-1">
+                <span className="block text-[12px] text-[var(--text-muted)]">Daily request reminder</span>
+                <input
+                  type="number"
+                  min="5"
+                  max="1000"
+                  aria-label="Daily request reminder"
+                  value={byokSafetyBudget}
+                  onChange={(event) => saveNumber('vibe_hatch_byok_budget', event.target.value, setByokSafetyBudget)}
+                  className="liquid-input w-32 font-mono"
+                />
+              </label>
+              {byokRequestsToday >= byokSafetyBudget && (
+                <p className="mt-2 text-[12px] text-[var(--tone-warning-fg)]">You have reached today’s request reminder.</p>
+              )}
+            </section>
+            <section className="rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)] p-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-[13px] font-semibold">Tokens today</h2>
+                <span className="font-mono text-[12px] text-[var(--text-muted)]">{byokTokensToday.toLocaleString()} / {byokTokenBudget.toLocaleString()}</span>
+              </div>
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--choice-hover)]">
+                <div className="h-full rounded-full bg-[var(--accent-text)]" style={{ width: `${tokenRatio}%` }} />
+              </div>
+              <label className="mt-4 block space-y-1">
+                <span className="block text-[12px] text-[var(--text-muted)]">Daily token reminder</span>
+                <input
+                  type="number"
+                  min="1000"
+                  max="10000000"
+                  step="1000"
+                  aria-label="Daily token reminder"
+                  value={byokTokenBudget}
+                  onChange={(event) => saveNumber('vibe_hatch_byok_token_budget', event.target.value, setByokTokenBudget)}
+                  className="liquid-input w-44 font-mono"
+                />
+              </label>
+              {byokTokensToday >= byokTokenBudget && (
+                <p className="mt-2 text-[12px] text-[var(--tone-warning-fg)]">You have reached today’s token reminder.</p>
+              )}
+            </section>
+          </div>
+          <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
+            Counters reset by date in this browser. They estimate calls made from this browser and are not provider billing statements.
+          </p>
+          {!connectedRoleCount && (
+            <button
+              type="button"
+              onClick={() => { setSettingsView('connection'); setIsModalOpen(true); }}
+              className="rounded-lg border border-[var(--input-border)] px-3 py-1.5 text-[12px] text-[var(--text-main)] hover:bg-[var(--choice-hover)]"
+            >
+              Connect a provider
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderPlanBody = () => {
+    if (!currentPromptContent) {
+      return <p className="text-[13px] text-[var(--text-muted)]">No plan content in this checkpoint.</p>;
+    }
+    if (activePreviewTab === 'spec') {
+      return (
+        <div className="whitespace-pre-wrap rounded-lg border border-[var(--glass-border)] bg-[var(--code-bg)] p-4 text-[13px] leading-relaxed text-[var(--text-main)]">
+          {cleanMarkdownForDisplay(currentPromptContent)}
+        </div>
+      );
+    }
+
+    const validation = validateFileTags(currentPromptContent);
+    const parsedFiles = parseCodebaseFiles(currentPromptContent);
+    const fileList = Object.keys(parsedFiles);
+
+    if (fileList.length === 0) {
+      return (
+        <div className="rounded-lg border border-[var(--glass-border)] bg-[var(--bg-surface)] p-6 text-center">
+          <SvgIcon name={validation.isValid ? 'folder' : 'warning'} className={`mx-auto h-6 w-6 ${validation.isValid ? 'text-[var(--text-muted)]' : 'text-[var(--tone-error-fg)]'}`} />
+          <h4 className="mt-3 text-[13px] font-medium">{validation.isValid ? 'No files in this checkpoint' : 'Malformed codebase tags'}</h4>
+          <p className="mx-auto mt-1 max-w-sm text-[12px] leading-relaxed text-[var(--text-muted)]">
+            {validation.isValid ? 'This plan does not contain a parsed file workspace. Switch back to Spec Sheet.' : 'The generated prompt contains malformed file tags, so the file tree cannot be rendered.'}
+          </p>
+          {!validation.isValid && (
+            <ul className="mx-auto mt-3 max-h-40 max-w-sm space-y-1 overflow-auto rounded-lg bg-[var(--tone-error-bg)] p-3 text-left font-mono text-[11px] text-[var(--tone-error-fg)]">
+              {validation.errors.map((err, idx) => <li key={idx}>• {err}</li>)}
+            </ul>
+          )}
+        </div>
+      );
+    }
+
+    if (selectedFile) {
+      const activeCode = parsedFiles[selectedFile] || '';
+      const handleEditCode = (newCode) => {
+        const updatedVersions = [...versions];
+        updatedVersions[currentVersionIdx] = updateFileContentInPrompt(currentPromptContent, selectedFile, newCode);
+        setVersions(updatedVersions);
+      };
+      return (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedFile(null)}
+              className="rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[12px] text-[var(--text-main)] hover:bg-[var(--choice-hover)]"
+            >
+              ← Files
+            </button>
+            <span className="min-w-0 truncate font-mono text-[12px] text-[var(--text-muted)]">{selectedFile}</span>
+            <button
+              type="button"
+              onClick={() => { navigator.clipboard.writeText(activeCode); setCopied(true); setTimeout(() => setCopied(false), 1500); }}
+              className="rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[12px] text-[var(--text-main)] hover:bg-[var(--choice-hover)]"
+            >
+              {copied ? 'Copied' : 'Copy file'}
+            </button>
+          </div>
+          <div className="overflow-hidden rounded-lg border border-[var(--glass-border)] bg-[var(--code-bg)] p-1" style={{ minHeight: '360px' }}>
+            <Editor
+              height="360px"
+              language={getLanguageFromFilename(selectedFile)}
+              theme={theme === 'dark' ? 'vs-dark' : 'light'}
+              value={activeCode}
+              onChange={(val) => handleEditCode(val || '')}
+              loading={<div className="p-4 font-mono text-[12px] text-[var(--text-muted)]">Loading editor…</div>}
+              options={{
+                fontSize: 12,
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                minimap: { enabled: false },
+                lineNumbers: 'on',
+                scrollbar: { vertical: 'auto', horizontal: 'auto' },
+                automaticLayout: true,
+                readOnly: false,
+                contextmenu: false,
+              }}
+            />
           </div>
         </div>
+      );
+    }
+
+    const tree = buildFileTree(parsedFiles);
+    return (
+      <div className="space-y-2">
+        {!validation.isValid && (
+          <div className="rounded-lg border border-[var(--glass-border)] bg-[var(--tone-error-bg)] p-3 text-[12px] text-[var(--tone-error-fg)]">
+            <p className="font-medium">Codebase parsing issues</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 font-mono text-[11px]">
+              {validation.errors.map((err, idx) => <li key={idx}>{err}</li>)}
+            </ul>
+          </div>
+        )}
+        <p className="text-[11px] uppercase tracking-wider text-[var(--text-dim)]">Root directory</p>
+        <div className="space-y-0.5">
+          {Object.values(tree).map((node) => (
+            <FileNode
+              key={node.path}
+              node={node}
+              onSelectFile={(path) => setSelectedFile(path)}
+              selectedFile={selectedFile}
+              openFolders={openFolders}
+              toggleFolder={toggleFolder}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const renderDetailPane = () => {
+    if (!detailOpen) return null;
+    let detailId = '';
+    let detailTitle = '';
+    let detailStatus = '';
+    let detailTone = 'neutral';
+    if (selectedDecision) {
+      const decisionIndex = decisions.findIndex((decision) => decision.id === selectedDecision.id);
+      detailId = `DEC-${String(decisions.length - decisionIndex).padStart(2, '0')}`;
+      detailTitle = selectedDecision.title;
+      detailStatus = 'Recorded';
+      detailTone = 'success';
+    } else if (selectedTask) {
+      const taskIndex = workData.tasks.findIndex((task) => task.id === selectedTask.id);
+      detailId = `TASK-${String(taskIndex + 1).padStart(2, '0')}`;
+      detailTitle = selectedTask.title;
+      const meta = TASK_STATUS_META[selectedTask.status] || { label: selectedTask.status, tone: 'neutral' };
+      detailStatus = meta.label;
+      detailTone = meta.tone;
+    } else if (showPlanDetail) {
+      detailId = `PLAN-${String(currentVersionIdx + 1).padStart(2, '0')}`;
+      detailTitle = getPlanTitle(currentPromptContent, currentVersionIdx);
+      detailStatus = versions.length > 1 && currentVersionIdx !== versions.length - 1 ? 'Checkpoint' : 'Current';
+      detailTone = 'info';
+    }
+
+    return (
+      <>
+        <div className="fixed inset-0 z-30 bg-black/45 xl:hidden" onClick={() => setSelectedWorkItem(null)} />
+        <aside
+          id="work-detail"
+          aria-label="Work item detail"
+          className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-[var(--glass-border)] bg-[var(--bg-surface)] sm:w-[460px] xl:static xl:z-auto xl:h-[100dvh] xl:w-[460px] xl:shrink-0"
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-[var(--glass-border)] px-4 py-3.5">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{detailId}</span>
+                {detailStatus && <StatusPill label={detailStatus} tone={detailTone} />}
+              </div>
+              <h2 className="mt-1.5 truncate text-[15px] font-semibold" title={detailTitle}>{detailTitle}</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedWorkItem(null)}
+              aria-label="Close detail panel"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto">
+            {selectedDecision && (
+              <div className="space-y-5 p-4">
+                <p className="text-[12px] text-[var(--text-muted)]">
+                  Owner {selectedDecision.owner}{selectedDecision.createdAt ? ` · ${selectedDecision.createdAt}` : ''}
+                </p>
+                <section className="space-y-2">
+                  <h3 className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-dim)]">Decision</h3>
+                  <p className="text-[15px] leading-relaxed text-[var(--text-main)]">{selectedDecision.title}</p>
+                </section>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={copyOpenCodeHandoff} className="rounded-lg bg-[var(--btn-primary-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--btn-primary-fg)] hover:opacity-85">
+                    {handoffCopied ? 'Copied' : 'Copy decision handoff'}
+                  </button>
+                  <button type="button" onClick={downloadOpenCodeHandoff} className="rounded-lg border border-[var(--input-border)] px-3 py-1.5 text-[12px] text-[var(--text-main)] hover:bg-[var(--choice-hover)]">
+                    Download .md
+                  </button>
+                </div>
+                <section className="space-y-2">
+                  <h3 className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-dim)]">OpenCode handoff preview</h3>
+                  <pre className="whitespace-pre-wrap rounded-lg border border-[var(--glass-border)] bg-[var(--code-bg)] p-3 text-[12px] leading-relaxed text-[var(--text-main)]">{handoffMarkdown}</pre>
+                </section>
+              </div>
+            )}
+
+            {selectedTask && (
+              <div className="space-y-5 p-4">
+                <dl className="grid grid-cols-2 gap-3 text-[12px]">
+                  <div>
+                    <dt className="text-[var(--text-dim)]">Owner</dt>
+                    <dd className="mt-0.5 capitalize text-[var(--text-main)]">{selectedTask.owner}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--text-dim)]">Source</dt>
+                    <dd className="mt-0.5 text-[var(--text-main)]">{selectedTask.sourcePlanVersion || 'Manual'}</dd>
+                  </div>
+                </dl>
+                <section className="space-y-2">
+                  <h3 className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-dim)]">Acceptance criteria</h3>
+                  <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[var(--text-main)]">{selectedTask.criteria}</p>
+                </section>
+                <section className="space-y-2">
+                  <h3 className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-dim)]">Actions</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {(TASK_TRANSITIONS[selectedTask.status] || []).map((status) => {
+                      const actionLabel = status === 'working' && selectedTask.status === 'review'
+                        ? 'Return to work'
+                        : (TASK_ACTION_LABELS[status] || status);
+                      const isReject = status === 'rejected';
+                      return (
+                        <button
+                          key={status}
+                          type="button"
+                          onClick={() => updateTaskStatus(selectedTask.id, status)}
+                          className={`rounded-lg px-3 py-1.5 text-[12px] font-medium ${isReject ? 'border border-[var(--input-border)] text-[var(--tone-error-fg)] hover:bg-[var(--tone-error-bg)]' : 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] hover:opacity-85'}`}
+                        >
+                          {actionLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
+                    Status changes track work manually. They do not run an agent or change the plan.
+                  </p>
+                </section>
+                <section className="space-y-2">
+                  <h3 className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-dim)]">History</h3>
+                  <ol className="space-y-2">
+                    {(selectedTask.history || []).slice().reverse().map((entry, idx) => (
+                      <li key={`${entry.status}-${idx}`} className="flex items-center justify-between gap-2 text-[12px]">
+                        <span className="text-[var(--text-main)]">{(TASK_STATUS_META[entry.status]?.label) || entry.status}</span>
+                        <span className="text-[var(--text-dim)]">{formatWorkTime(entry.at)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              </div>
+            )}
+
+            {showPlanDetail && (
+              <div className="space-y-4 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[12px] text-[var(--text-muted)]">Owner Team · {versions.length} checkpoint{versions.length === 1 ? '' : 's'}</div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={copyToClipboard} className="rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[12px] text-[var(--text-main)] hover:bg-[var(--choice-hover)]">
+                      {copied ? 'Copied' : 'Copy'}
+                    </button>
+                    <button type="button" onClick={downloadMarkdown} className="rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[12px] text-[var(--text-main)] hover:bg-[var(--choice-hover)]">
+                      Download .md
+                    </button>
+                  </div>
+                </div>
+
+                {versions.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-[11px] text-[var(--text-dim)]">Checkpoints</span>
+                    {versions.map((_, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => { setCurrentVersionIdx(idx); setSelectedFile(null); setActivePreviewTab('spec'); }}
+                        aria-pressed={currentVersionIdx === idx}
+                        className={`rounded-md border px-2 py-1 font-mono text-[11px] ${currentVersionIdx === idx ? 'border-[var(--accent-text)] text-[var(--text-main)]' : 'border-[var(--input-border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}
+                      >
+                        v{idx + 1}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex w-fit items-center gap-1 rounded-lg border border-[var(--glass-border)] bg-[var(--bg-elevated)] p-1" role="group" aria-label="Plan view">
+                  <button type="button" onClick={() => setActivePreviewTab('spec')} aria-pressed={activePreviewTab === 'spec'} className={`rounded-md px-2.5 py-1 text-[12px] ${activePreviewTab === 'spec' ? 'bg-[var(--btn-primary-bg)] font-medium text-[var(--btn-primary-fg)]' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>
+                    Spec Sheet
+                  </button>
+                  <button type="button" onClick={() => { setActivePreviewTab('workspace'); setSelectedFile(null); }} aria-pressed={activePreviewTab === 'workspace'} className={`rounded-md px-2.5 py-1 text-[12px] ${activePreviewTab === 'workspace' ? 'bg-[var(--btn-primary-bg)] font-medium text-[var(--btn-primary-fg)]' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>
+                    File Explorer
+                  </button>
+                </div>
+
+                {renderPlanBody()}
+
+                <form onSubmit={handleRefinePrompt} className="space-y-2 border-t border-[var(--glass-border)] pt-4">
+                  <label htmlFor="plan-refinement" className="block text-[12px] font-medium text-[var(--text-muted)]">Refine this plan</label>
+                  <div className="flex gap-2">
+                    <input
+                      id="plan-refinement"
+                      type="text"
+                      className="liquid-input min-w-0 flex-1"
+                      placeholder="Request a plan revision…"
+                      value={refinementInput}
+                      onChange={(event) => setRefinementInput(event.target.value)}
+                      disabled={isCompiling}
+                    />
+                    <button
+                      type="submit"
+                      disabled={isCompiling || !refinementInput.trim()}
+                      className="shrink-0 rounded-lg bg-[var(--btn-primary-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--btn-primary-fg)] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      {isCompiling ? 'Refining…' : 'Refine'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </div>
+        </aside>
+      </>
+    );
+  };
+
+  const viewTitles = { work: 'Work', decisions: 'Decisions', plans: 'Plans', tasks: 'Tasks', team: 'Team room', budgets: 'Budgets' };
+  const navItems = [
+    { id: 'work', label: 'Work', icon: 'document' },
+    { id: 'decisions', label: 'Decisions', icon: 'idea' },
+    { id: 'plans', label: 'Plans', icon: 'file' },
+    { id: 'tasks', label: 'Tasks', icon: 'bolt', badge: needsYouCount },
+    { id: 'team', label: 'Team', icon: 'chatbot' },
+    { id: 'budgets', label: 'Budgets', icon: 'chart' },
+  ];
+
+  return (
+    <div
+      className={`relative flex h-[100dvh] overflow-hidden ${theme === 'light' ? 'light-mode' : ''}`}
+      style={{ backgroundColor: 'var(--bg-main)', color: 'var(--text-main)' }}
+    >
+      {isSidebarOpen && (
+        <div
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 z-30 bg-black/50 md:hidden"
+          aria-hidden="true"
+        />
       )}
 
-      {/* Prompt Parameters Configuration modal */}
-      {isParamsOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-md animate-fade-in">
-          <div className="flex min-h-full flex-col items-center justify-center p-3 sm:p-6">
-          <div className="liquid-glass-card max-w-md w-full relative shadow-2xl border border-white/[0.15] !p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: 'var(--input-border)' }}>
-              <div className="flex items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
-                <h3 className="text-base font-bold tracking-tight" style={{ color: 'var(--text-main)' }}>
-                  Prompt Parameters
-                </h3>
-              </div>
-              <span className="text-[9px] uppercase font-mono px-2 py-0.5 rounded font-semibold border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-main)' }}>
-                Fine-tuning
-              </span>
-            </div>
+      <aside className={`fixed inset-y-0 left-0 z-40 flex h-[100dvh] w-[248px] shrink-0 flex-col border-r border-[var(--glass-border)] bg-[var(--bg-surface)] transition-transform duration-200 md:static md:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
+        <div className="border-b border-[var(--glass-border)] p-3">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <span className="text-[14px] font-semibold tracking-tight">Vibe Hatch <span className="font-normal text-[var(--text-muted)]">Code</span></span>
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(false)}
+              aria-label="Close navigation"
+              className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)] md:hidden"
+            >
+              ✕
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={renameActiveProject}
+            title="Rename project"
+            className="w-full rounded-lg border border-[var(--input-border)] bg-[var(--choice-bg)] p-2.5 text-left transition-colors hover:border-[var(--text-dim)]"
+          >
+            <span className="block text-[11px] uppercase tracking-wider text-[var(--text-dim)]">Project</span>
+            <span className="mt-0.5 block truncate text-[13px] font-medium text-[var(--text-main)]">{activeFolder}</span>
+          </button>
+          <div className="mt-2 space-y-0.5">
+            {folders.map((folder) => (
+              <button
+                key={folder}
+                type="button"
+                onClick={() => switchFolder(folder)}
+                aria-current={activeFolder === folder ? 'true' : undefined}
+                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors ${activeFolder === folder ? 'bg-[var(--choice-hover)] font-medium text-[var(--text-main)]' : 'text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]'}`}
+              >
+                <SvgIcon name="folder" className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{folder}</span>
+                {compilingProjects[folder] && (
+                  <span className="ml-auto h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--tone-info-fg)]" title="Generating plan" />
+                )}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={handleAddFolder}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-[var(--text-muted)] transition-colors hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]"
+            >
+              <SvgIcon name="plus" className="h-3.5 w-3.5 shrink-0" />
+              <span>New project</span>
+            </button>
+          </div>
+        </div>
 
-            <div className="space-y-4 text-xs">
-              {/* Temperature Slider */}
-              <div className="space-y-1.5 text-left">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-zinc-300">Generation Temperature</span>
-                  <span className="font-mono text-emerald-400 font-bold">{temperature}</span>
-                </div>
-                <input 
-                  type="range" 
-                  min="0.1" 
-                  max="1.0" 
-                  step="0.1"
-                  value={temperature}
-                  onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                  className="w-full accent-emerald-500 cursor-pointer h-1 bg-zinc-800 rounded-lg appearance-none"
-                />
-                <p className="text-[10px] leading-relaxed text-zinc-500">
-                  Lower settings generate structured, precise prompt formats. Higher values suggest more creative layout ideas.
-                </p>
-              </div>
+        <nav className="flex-1 overflow-y-auto p-2.5" aria-label="Workspace navigation">
+          <div className="space-y-0.5">
+            {navItems.slice(0, 4).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={activeView === item.id ? 'page' : undefined}
+                onClick={() => { setActiveView(item.id); setWorkFilter('all'); setIsSidebarOpen(false); }}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${activeView === item.id ? 'bg-[var(--choice-hover)] font-medium text-[var(--text-main)]' : 'text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]'}`}
+              >
+                <SvgIcon name={item.icon} className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+                {item.id === 'tasks' && item.badge > 0 && (
+                  <span className="ml-auto rounded-full bg-[var(--tone-warning-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tone-warning-fg)]">{item.badge}</span>
+                )}
+              </button>
+            ))}
+          </div>
+          <div className="my-3 border-t border-[var(--glass-border)]" />
+          <div className="space-y-0.5">
+            {navItems.slice(4).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={activeView === item.id ? 'page' : undefined}
+                onClick={() => { setActiveView(item.id); setWorkFilter('all'); setIsSidebarOpen(false); }}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${activeView === item.id ? 'bg-[var(--choice-hover)] font-medium text-[var(--text-main)]' : 'text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]'}`}
+              >
+                <SvgIcon name={item.icon} className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
 
-              {/* Max Output Tokens Selector */}
-              <div className="space-y-1.5 text-left">
-                <span className="font-semibold text-zinc-300 block">Max Target Output Tokens</span>
-                <select
-                  value={maxTokens}
-                  onChange={(e) => setMaxTokens(parseInt(e.target.value))}
-                  className="liquid-input text-xs font-mono w-full cursor-pointer py-2 px-3 rounded-lg border focus:ring-2 focus:ring-emerald-500/20 outline-none"
-                  style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-main)' }}
-                >
-                  <option value="2000" className="bg-zinc-900 text-white">2,000 Tokens (~1,500 words)</option>
-                  <option value="4000" className="bg-zinc-900 text-white">4,000 Tokens (~3,000 words)</option>
-                  <option value="8000" className="bg-zinc-900 text-white">8,000 Tokens (~6,000 words)</option>
-                </select>
-              </div>
+        <div className="space-y-2 border-t border-[var(--glass-border)] p-3">
+          <div className="rounded-lg border border-[var(--glass-border)] bg-[var(--choice-bg)] p-2.5">
+            <p className="text-[11px] font-medium text-[var(--text-main)]">Session-only workspace</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
+              Chats and plans are lost on reload. Decisions, tasks, keys, and settings stay in this browser.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[12px] text-[var(--text-muted)] transition-colors hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]"
+          >
+            <span>Appearance</span>
+            <span className="flex items-center gap-1.5 font-medium text-[var(--text-main)]">
+              <SvgIcon name={theme === 'dark' ? 'sun' : 'moon'} className="h-3.5 w-3.5 shrink-0" />
+              <span>{theme === 'dark' ? 'Opal' : 'Void'}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setSettingsView('connection'); setIsModalOpen(true); setIsSidebarOpen(false); }}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-[var(--text-muted)] transition-colors hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]"
+          >
+            <SvgIcon name="settings" className="h-4 w-4 shrink-0" />
+            <span>Connections & team roles</span>
+          </button>
+          <p className="px-1 pt-1 text-[11px] text-[var(--text-dim)]">© 2026 ChickenRice Studio</p>
+        </div>
+      </aside>
 
-              {/* System nudge override */}
-              <div className="space-y-1.5 text-left">
-                <span className="font-semibold text-zinc-300 block">Custom Prompt Constraints Nudge</span>
-                <textarea
-                  value={systemNudge}
-                  onChange={(e) => setSystemNudge(e.target.value)}
-                  className="liquid-input w-full h-16 text-xs resize-none"
-                  placeholder="e.g. Focus on clean code layout. Instruct the AI to structure standard unit tests for components."
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
+      <main className="flex h-[100dvh] min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-main)]">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--glass-border)] px-4 md:px-6">
+          <button
+            type="button"
+            onClick={() => setIsSidebarOpen(true)}
+            aria-label="Open navigation"
+            className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)] md:hidden"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div className="flex min-w-0 items-center gap-2 text-[13px]">
+            <span className="truncate font-medium">{activeFolder}</span>
+            <span className="text-[var(--text-dim)]">/</span>
+            <span className="text-[var(--text-muted)]">{viewTitles[activeView]}</span>
+            {compilingProjects[activeFolder] && (
+              <span className="ml-1 hidden rounded-full bg-[var(--tone-info-bg)] px-2 py-0.5 text-[11px] text-[var(--tone-info-fg)] sm:inline">Generating plan…</span>
+            )}
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <span
+              className="hidden rounded-full border border-[var(--glass-border)] px-2.5 py-1 text-[11px] text-[var(--text-muted)] sm:inline"
+              title="Projects, chats, and plans are kept in this tab only. Decisions, tasks, keys, and settings save in this browser."
+            >
+              Session-only
+            </span>
+            {activeView !== 'team' && (
               <button
                 type="button"
-                onClick={() => setIsParamsOpen(false)}
-                className="liquid-btn-primary text-xs !py-2 !px-5 shadow-md cursor-pointer"
+                onClick={() => { setActiveView('team'); setIsSidebarOpen(false); }}
+                className="rounded-lg bg-[var(--btn-primary-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--btn-primary-fg)] hover:opacity-85"
               >
-                Apply Parameters
+                New discussion
               </button>
-            </div>
+            )}
           </div>
-          </div>
-        </div>
-      )}
+        </header>
 
-      {/* Limit exhaustion modal */}
-      {isLimitModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-md animate-fade-in">
-          <div className="flex min-h-full flex-col items-center justify-center p-3 sm:p-6">
-          <div className="liquid-glass-card max-w-md w-full relative border border-white/[0.15] !p-6 text-center space-y-4">
-            <div className="flex justify-center text-emerald-500">
-              <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2C7 2 3 7 3 14c0 4.4 4 8 9 8s9-3.6 9-8c0-7-4-12-9-12z"/></svg>
-            </div>
-            <h3 className="text-lg font-bold tracking-tight" style={{ color: 'var(--text-main)' }}>
-              Daily Capacity Reached!
-            </h3>
-            <p className="text-xs leading-relaxed font-light" style={{ color: 'var(--text-muted)' }}>
-              Our shared community server has hit its capacity. Please connect your personal API key to continue generating prompts instantly at zero cost!
-            </p>
-            <div className="flex flex-col gap-2 pt-2">
-              <button
-                onClick={() => { setIsLimitModalOpen(false); setIsModalOpen(true); }}
-                className="liquid-btn-primary text-xs w-full flex items-center justify-center gap-1.5"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3M17 6l3 3"/></svg>
-                Connect Free Key in Settings
-              </button>
-              <button
-                onClick={() => setIsLimitModalOpen(false)}
-                className="text-xs font-medium transition py-2"
-                style={{ color: 'var(--text-dim)' }}
-              >
-                Close
-              </button>
-            </div>
+        {errorMessage && (
+          <div role="alert" className="mx-4 mt-3 flex items-start justify-between gap-3 rounded-lg border border-transparent px-3 py-2 text-[12px] md:mx-6" style={{ backgroundColor: 'var(--tone-error-bg)', color: 'var(--tone-error-fg)' }}>
+            <span>{errorMessage}</span>
+            <button type="button" onClick={() => setErrorMessage('')} aria-label="Dismiss error" className="shrink-0 font-medium">✕</button>
           </div>
-          </div>
-        </div>
-      )}
+        )}
 
-      {/* Mobile/Tablet Drawer Backdrop overlays */}
-      {isSidebarOpen && (
-        <div 
-          onClick={() => setIsSidebarOpen(false)}
-          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-35 md:hidden animate-fade-in"
-        />
-      )}
-      {isPreviewOpen && (
-        <div 
-          onClick={() => setIsPreviewOpen(false)}
-          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-25 lg:hidden animate-fade-in"
-        />
-      )}
-      {/* Advanced Settings Drawer Overlay */}
-      {isStackDrawerOpen && (
-        <>
-          {/* Backdrop */}
-          <div 
-            onClick={() => setIsStackDrawerOpen(false)}
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 transition-opacity animate-fade-in"
-          />
-          {/* Drawer Panel */}
-          <div 
-            className="fixed top-0 right-0 h-full w-[95vw] sm:w-[540px] md:w-[600px] max-w-2xl bg-zinc-900 border-l border-zinc-800 z-50 flex flex-col shadow-2xl transition-transform ease-out duration-300 translate-x-0 animate-slide-in"
-            style={{ backgroundColor: 'var(--choice-bg)', borderColor: 'var(--input-border)' }}
-          >
-            {/* Header */}
-            <div className="p-4.5 border-b border-zinc-800 flex items-center justify-between" style={{ borderColor: 'var(--input-border)' }}>
+        {activeView === 'team' && renderTeamRoom()}
+        {activeView === 'budgets' && renderBudgetsView()}
+        {activeView !== 'team' && activeView !== 'budgets' && renderWorkView()}
+      </main>
+
+      {renderDetailPane()}
+
+      {/* Connections and Team roles — kept as distinct settings tabs */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Connections and team roles">
+          <div className="flex h-full max-h-[100dvh] w-full max-w-5xl flex-col overflow-hidden border border-[var(--glass-border)] bg-[var(--bg-surface)] sm:h-auto sm:max-h-[92dvh] sm:rounded-xl">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--glass-border)] px-4 py-3 sm:px-5">
               <div className="flex items-center gap-2">
-                <span className="text-base font-bold text-[var(--text-main)] flex items-center gap-1.5">
-                  <SvgIcon name="settings" className="w-4 h-4 text-[var(--text-main)] shrink-0" />
-                  <span>Advanced Settings</span>
+                <SvgIcon name="settings" className="h-4 w-4 text-[var(--text-muted)]" />
+                <h2 className="text-[15px] font-semibold">Settings</h2>
+                <span className="rounded-full bg-[var(--choice-bg)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
+                  {customKeys[provider] ? `${PROVIDER_LABELS[provider] || provider} connected` : 'BYOK'}
                 </span>
               </div>
-              <button 
-                onClick={() => setIsStackDrawerOpen(false)}
-                className={`p-1 rounded transition cursor-pointer ${theme === 'dark' ? 'hover:bg-zinc-800 text-zinc-400 hover:text-white' : 'hover:bg-slate-200 text-slate-500 hover:text-slate-900'}`}
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>
-              </button>
+              <button type="button" onClick={() => setIsModalOpen(false)} aria-label="Close settings" className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]">✕</button>
             </div>
 
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto p-4.5 space-y-6 text-sm text-left">
-              {/* Tech Stack Matchmaker */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-[var(--text-main)] flex items-center gap-1.5">
-                    <SvgIcon name="wrench" className="w-3.5 h-3.5 text-[var(--text-main)] shrink-0" />
-                    <span>Tech Matchmaker</span>
-                  </span>
-                  <span className={`font-mono text-[10px] px-2 py-0.5 rounded font-bold ${theme === 'dark' ? 'bg-zinc-800 text-zinc-400' : 'bg-slate-200/60 text-slate-600'}`}>
-                    {selectedStack.length} selected
-                  </span>
+            <div className="border-b border-[var(--glass-border)] px-4 py-2.5 sm:px-5">
+              <p className="mb-2.5 text-[12px] leading-relaxed text-[var(--text-muted)]">
+                Connect provider keys once, then assign any connected model to your AI team. Keys are used only for requests you initiate.
+              </p>
+              <div className="flex w-fit gap-1 rounded-lg border border-[var(--input-border)] bg-[var(--bg-elevated)] p-1" role="tablist" aria-label="Settings sections">
+                <button type="button" role="tab" aria-selected={settingsView === 'connection'} onClick={() => setSettingsView('connection')} className={`rounded-md px-3 py-1.5 text-[12px] transition-colors ${settingsView === 'connection' ? 'bg-[var(--btn-primary-bg)] font-medium text-[var(--btn-primary-fg)]' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>1. Connections</button>
+                <button type="button" role="tab" aria-selected={settingsView === 'team'} onClick={() => {
+                  setSettingsView('team');
+                  Object.keys(customKeys).forEach((providerId) => {
+                    if (!liveModels[providerId]?.length) fetchLiveModels(providerId);
+                  });
+                }} className={`rounded-md px-3 py-1.5 text-[12px] transition-colors ${settingsView === 'team' ? 'bg-[var(--btn-primary-bg)] font-medium text-[var(--btn-primary-fg)]' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>2. Team roles</button>
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+              {settingsView === 'connection' ? (
+                <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+                  <aside className="rounded-xl border border-[var(--glass-border)] bg-[var(--bg-elevated)] p-2">
+                    <div className="px-1.5 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-[var(--text-dim)]">Providers</div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {[
+                        { id: 'google', name: 'Google Gemini' },
+                        { id: 'anthropic', name: 'Anthropic Claude' },
+                        { id: 'openai', name: 'OpenAI' },
+                        { id: 'groq', name: 'Groq' },
+                        { id: 'deepseek', name: 'DeepSeek' },
+                        { id: 'grok', name: 'xAI Grok' },
+                        { id: 'kimi', name: 'Moonshot AI (Kimi)' },
+                        { id: 'mistral', name: 'Mistral AI' },
+                        { id: 'together', name: 'Together AI' },
+                        { id: 'perplexity', name: 'Perplexity' },
+                        { id: 'openrouter', name: 'OpenRouter' },
+                        { id: 'ollama', name: 'Ollama (Local)' },
+                      ].map((prov) => {
+                        const isProviderConnected = prov.id === 'ollama' || Boolean(customKeys[prov.id]);
+                        const isSelected = provider === prov.id;
+                        return (
+                          <button
+                            key={prov.id}
+                            type="button"
+                            onClick={() => {
+                              setProvider(prov.id);
+                              setTempKeyInput(customKeys[prov.id] || '');
+                              const models = effectiveModels(prov.id);
+                              if (models.length > 0) setModelId(models[0].id);
+                              if (customKeys[prov.id]) fetchLiveModels(prov.id);
+                            }}
+                            className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors ${isSelected ? 'bg-[var(--choice-hover)] font-medium text-[var(--text-main)]' : 'text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]'}`}
+                          >
+                            <span className="truncate">{prov.name}</span>
+                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${isProviderConnected ? 'bg-[var(--accent-text)]' : 'bg-[var(--text-dim)] opacity-40'}`} title={isProviderConnected ? 'Connected' : 'Not configured'} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </aside>
+
+                  <div className="space-y-4">
+                    <form onSubmit={handleSaveKey} className="space-y-4 rounded-xl border border-[var(--glass-border)] bg-[var(--bg-elevated)] p-4">
+                      <div>
+                        <label htmlFor="provider-key" className="mb-1.5 block text-[12px] font-medium text-[var(--text-main)]">API key</label>
+                        <input
+                          id="provider-key"
+                          type={provider === 'ollama' ? 'text' : 'password'}
+                          disabled={provider === 'ollama'}
+                          placeholder={
+                            provider === 'ollama' ? 'No key needed (localhost)' :
+                              provider === 'google' ? 'Paste key (e.g., AIzaSy...)' :
+                                provider === 'anthropic' ? 'Paste key (e.g., sk-ant-...)' :
+                                  provider === 'openrouter' ? 'Paste key (e.g., sk-or-v1-...)' : 'Paste key (e.g., sk-...)'
+                          }
+                          value={provider === 'ollama' ? '' : tempKeyInput}
+                          onChange={(event) => setTempKeyInput(event.target.value)}
+                          className="liquid-input font-mono text-[12px] disabled:opacity-60"
+                        />
+                        {provider !== 'ollama' && (
+                          <a href={getApiKeyLink()} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-[12px] text-[var(--accent-text)] underline underline-offset-2">
+                            Get your {getActiveModelLabel()} API key ↗
+                          </a>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--glass-border)] pt-4">
+                        <button
+                          type="button"
+                          onClick={() => fetchLiveModels(provider)}
+                          disabled={isFetchingModels}
+                          className="rounded-lg border border-[var(--input-border)] px-3 py-1.5 text-[12px] text-[var(--text-main)] hover:bg-[var(--choice-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {isFetchingModels ? 'Loading models…' : `Load live ${provider} models`}
+                        </button>
+                        <div className="flex gap-2">
+                          <button type="button" onClick={() => setIsModalOpen(false)} className="px-3 py-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-main)]">Cancel</button>
+                          <button type="submit" className="rounded-lg bg-[var(--btn-primary-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--btn-primary-fg)] hover:opacity-85">Save key</button>
+                        </div>
+                      </div>
+                    </form>
+                    <p className="px-1 text-[12px] leading-relaxed text-[var(--text-muted)]">
+                      {modelsStatus || 'Model lists load live from your provider — built-in lists are only a fallback, and any model ID can be typed.'}
+                    </p>
+                  </div>
                 </div>
-                <p className="text-xs text-[var(--text-muted)] leading-normal">
-                  Select technologies to automatically customize prompt templates and inject framework-specific configurations:
-                </p>
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  {TECH_OPTIONS.map(tech => {
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-[13px] font-semibold">Team assignments</h3>
+                    <span className="text-[12px] text-[var(--text-muted)]">Choose a live model, or use a custom ID</span>
+                  </div>
+                  <div className="space-y-3">
+                    {STUDIO_AGENTS.map((agent) => {
+                      const assignment = roleAssignments[agent.id];
+                      const assignedModels = effectiveModels(assignment.provider);
+                      const isConnected = assignment.provider === 'ollama' || Boolean(customKeys[assignment.provider]);
+                      const hasKnownModel = assignedModels.some((model) => model.id === assignment.modelId);
+                      return (
+                        <div key={agent.id} className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--glass-border)] bg-[var(--bg-elevated)] p-3 md:grid-cols-[minmax(220px,1fr)_180px_minmax(280px,1.35fr)] md:items-center">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--glass-border)] bg-[var(--choice-bg)] text-[12px] font-semibold text-[var(--text-main)]">{agent.name.slice(0, 1)}</span>
+                            <span className="min-w-0">
+                              <span className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-[var(--text-main)]">
+                                {agent.name}
+                                <span className={`text-[11px] ${isConnected ? 'text-[var(--tone-success-fg)]' : 'text-[var(--tone-warning-fg)]'}`}>{isConnected ? 'Ready' : 'Needs key'}</span>
+                              </span>
+                              <span className="block truncate text-[12px] text-[var(--text-muted)]">{agent.role}</span>
+                              <span className="block truncate text-[11px] text-[var(--text-dim)]">{agent.summary}</span>
+                            </span>
+                          </div>
+                          <select
+                            aria-label={`${agent.name} provider`}
+                            value={assignment.provider}
+                            onChange={(event) => {
+                              const nextProvider = event.target.value;
+                              const nextModel = effectiveModels(nextProvider)?.[0]?.id || '';
+                              setRoleAssignments((current) => {
+                                const updated = { ...current, [agent.id]: { provider: nextProvider, modelId: nextModel } };
+                                localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
+                                return updated;
+                              });
+                              if (customKeys[nextProvider]) fetchLiveModels(nextProvider);
+                            }}
+                            className="liquid-input text-[12px]"
+                          >
+                            {Object.keys(PROVIDER_MODELS).map((providerId) => <option key={providerId} value={providerId}>{PROVIDER_LABELS[providerId] || providerId}</option>)}
+                          </select>
+                          <div className="min-w-0">
+                            <select
+                              value={hasKnownModel ? assignment.modelId : '__custom__'}
+                              onChange={(event) => {
+                                if (event.target.value === '__custom__') return;
+                                setRoleAssignments((current) => {
+                                  const updated = { ...current, [agent.id]: { ...current[agent.id], modelId: event.target.value } };
+                                  localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
+                                  return updated;
+                                });
+                              }}
+                              aria-label={`${agent.name} model`}
+                              className="liquid-input text-[12px]"
+                            >
+                              {assignedModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+                              <option value="__custom__">Custom model ID…</option>
+                            </select>
+                            {!hasKnownModel && (
+                              <input
+                                value={assignment.modelId}
+                                onChange={(event) => setRoleAssignments((current) => {
+                                  const updated = { ...current, [agent.id]: { ...current[agent.id], modelId: event.target.value } };
+                                  localStorage.setItem('vibe_hatch_role_assignments', JSON.stringify(updated));
+                                  return updated;
+                                })}
+                                placeholder="Enter model ID"
+                                aria-label={`${agent.name} custom model ID`}
+                                className="liquid-input mt-2 font-mono text-[12px]"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Record decision dialog */}
+      {decisionModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={submitDecision} role="dialog" aria-modal="true" aria-labelledby="record-decision-title" className="w-full max-w-md space-y-4 rounded-xl border border-[var(--glass-border)] bg-[var(--bg-surface)] p-5 shadow-xl">
+            <h2 id="record-decision-title" className="text-[16px] font-semibold">Record decision</h2>
+            <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">Give the decision a short, clear title. It will be linked to this project and included in handoffs.</p>
+            <label className="block space-y-1.5">
+              <span className="block text-[12px] font-medium text-[var(--text-muted)]">Decision title</span>
+              <input autoFocus required maxLength={200} value={decisionTitle} onChange={(event) => setDecisionTitle(event.target.value)} placeholder="What did the team decide?" className="liquid-input text-[13px]" />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDecisionModalOpen(false)} className="px-3 py-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-main)]">Cancel</button>
+              <button type="submit" disabled={!decisionTitle.trim()} className="rounded-lg bg-[var(--btn-primary-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--btn-primary-fg)] disabled:cursor-not-allowed disabled:opacity-45">Record decision</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Room settings drawer */}
+      {isStackDrawerOpen && (
+        <>
+          <div onClick={() => setIsStackDrawerOpen(false)} className="fixed inset-0 z-40 bg-black/50" aria-hidden="true" />
+          <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l border-[var(--glass-border)] bg-[var(--bg-surface)] shadow-xl animate-slide-in" aria-label="Room settings">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--glass-border)] px-4 py-3.5">
+              <div className="flex items-center gap-2 text-[14px] font-semibold">
+                <SvgIcon name="settings" className="h-4 w-4" />
+                <span>Room settings</span>
+              </div>
+              <button type="button" onClick={() => setIsStackDrawerOpen(false)} aria-label="Close room settings" className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--choice-hover)] hover:text-[var(--text-main)]">✕</button>
+            </div>
+            <div className="flex-1 space-y-6 overflow-y-auto p-4 text-left">
+              <ProjectWork
+                value={workData.memory}
+                error={workStorageError}
+                onChange={(memory) => updateWorkData((current) => ({ ...current, memory }))}
+              />
+
+              <section className="space-y-3 border-t border-[var(--glass-border)] pt-4">
+                <h3 className="text-[13px] font-semibold">Discussion parameters</h3>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <label htmlFor="discussion-temperature" className="font-medium text-[var(--text-main)]">Generation temperature</label>
+                    <span className="font-mono text-[11px] text-[var(--text-muted)]">{temperature}</span>
+                  </div>
+                  <input id="discussion-temperature" type="range" min="0.1" max="1.0" step="0.1" value={temperature} onChange={(event) => setTemperature(parseFloat(event.target.value))} className="w-full accent-[var(--accent-text)]" />
+                  <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">Lower values keep answers structured and precise; higher values allow more exploratory suggestions.</p>
+                </div>
+                <label className="block space-y-1.5">
+                  <span className="block text-[12px] font-medium text-[var(--text-main)]">Max output tokens</span>
+                  <select value={maxTokens} onChange={(event) => setMaxTokens(parseInt(event.target.value, 10))} className="liquid-input text-[12px]">
+                    <option value="2000">2,000 tokens (~1,500 words)</option>
+                    <option value="4000">4,000 tokens (~3,000 words)</option>
+                    <option value="8000">8,000 tokens (~6,000 words)</option>
+                  </select>
+                </label>
+                <label className="block space-y-1.5">
+                  <span className="block text-[12px] font-medium text-[var(--text-main)]">Custom prompt constraints</span>
+                  <textarea value={systemNudge} onChange={(event) => setSystemNudge(event.target.value)} rows={3} className="liquid-input resize-none text-[12px]" placeholder="Optional instructions for every role in this room…" />
+                </label>
+              </section>
+
+              <section className="space-y-3 border-t border-[var(--glass-border)] pt-4">
+                <h3 className="text-[13px] font-semibold">Plan context</h3>
+                <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">Technologies and review focus included when generating plans.</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {TECH_OPTIONS.map((tech) => {
                     const active = selectedStack.includes(tech.id);
                     return (
                       <button
                         key={tech.id}
-                        title={tech.desc}
-                        onClick={() => {
-                          setSelectedStack(prev => 
-                            prev.includes(tech.id) 
-                              ? prev.filter(t => t !== tech.id) 
-                              : [...prev, tech.id]
-                          );
-                        }}
-                        className={`p-3.5 rounded-xl text-xs font-semibold text-left transition-all cursor-pointer border select-none flex flex-col gap-1.5 ${
-                          active 
-                            ? (theme === 'dark' 
-                                ? 'bg-emerald-500/10 text-emerald-450 border-emerald-500/30 font-bold' 
-                                : 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30 font-bold') 
-                            : (theme === 'dark'
-                                ? 'bg-zinc-800/40 text-zinc-400 border-zinc-700/60 hover:border-zinc-500'
-                                : 'bg-slate-100/90 text-slate-700 border-slate-200/80 hover:border-slate-450 hover:bg-slate-200/40')
-                        }`}
+                        type="button"
+                        onClick={() => setSelectedStack((prev) => prev.includes(tech.id) ? prev.filter((id) => id !== tech.id) : [...prev, tech.id])}
+                        className={`rounded-lg border p-2.5 text-left text-[12px] transition-colors ${active ? 'border-[var(--accent-text)] bg-[var(--tone-success-bg)] text-[var(--text-main)]' : 'border-[var(--input-border)] bg-[var(--choice-bg)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}
                       >
-                        <span className={`font-bold text-[13px] ${active ? '' : (theme === 'dark' ? 'text-zinc-200' : 'text-slate-800')}`}>{tech.label}</span>
-                        <span className={`text-[11px] leading-relaxed font-normal ${active ? (theme === 'dark' ? 'text-emerald-500/70' : 'text-emerald-800/70') : (theme === 'dark' ? 'text-zinc-500' : 'text-slate-500')}`}>{tech.desc}</span>
+                        <span className="block font-medium">{tech.label}</span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-[var(--text-dim)]">{tech.desc}</span>
                       </button>
                     );
                   })}
                 </div>
-              </div>
-
-              {/* Agent Prompt Options */}
-              <div className="space-y-3">
-                <span className="text-sm font-bold text-[var(--text-main)] flex items-center gap-1.5">
-                  <SvgIcon name="idea" className="w-3.5 h-3.5 text-[var(--text-main)] shrink-0" />
-                  <span>Agent Prompt Configuration</span>
-                </span>
-                <p className="text-xs text-[var(--text-muted)] leading-normal">
-                  Customize the prompt mode, detail level, and optimize execution boundaries for target coding agents:
-                </p>
-                <div className="space-y-3.5 pt-1">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[var(--text-muted)]">Prompt Mode</label>
-                    <select 
-                      value={promptMode} 
-                      onChange={(e) => {
-                        setPromptMode(e.target.value);
-                        localStorage.setItem('vibe_hatch_prompt_mode', e.target.value);
-                      }}
-                      className="w-full p-2.5 rounded-lg border text-xs font-mono bg-[var(--choice-bg)] text-[var(--text-main)] border-[var(--input-border)] cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
-                    >
-                      <option value="new_project">New Project (Scratch Scaffolding)</option>
-                      <option value="existing_project">Existing Project / Continue Development</option>
-                      <option value="feature">Feature Implementation</option>
-                      <option value="bug_fix">Bug Fix & Troubleshooting</option>
-                      <option value="ui_improvement">UI/UX Polish Refinement</option>
-                      <option value="refactor">Code Refactoring</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[var(--text-muted)]">Prompt Detail Level</label>
-                    <select 
-                      value={promptDetail} 
-                      onChange={(e) => {
-                        setPromptDetail(e.target.value);
-                        localStorage.setItem('vibe_hatch_prompt_detail', e.target.value);
-                      }}
-                      className="w-full p-2.5 rounded-lg border text-xs font-mono bg-[var(--choice-bg)] text-[var(--text-main)] border-[var(--input-border)] cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
-                    >
-                      <option value="compact">Compact (Token-Sensitive)</option>
-                      <option value="balanced">Balanced (Recommended Default)</option>
-                      <option value="detailed">Detailed (Exhaustive Blueprint)</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[var(--text-muted)]">Agent Target Optimization</label>
-                    <select 
-                      value={agentType} 
-                      onChange={(e) => {
-                        setAgentType(e.target.value);
-                        localStorage.setItem('vibe_hatch_agent_type', e.target.value);
-                      }}
-                      className="w-full p-2.5 rounded-lg border text-xs font-mono bg-[var(--choice-bg)] text-[var(--text-main)] border-[var(--input-border)] cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
-                    >
-                      <option value="generic">Generic Coding Agent</option>
-                      <option value="codex">Codex</option>
-                      <option value="gemini">Gemini</option>
-                      <option value="claude_code">Claude Code</option>
-                      <option value="cursor">Cursor AI Composer</option>
-                      <option value="windsurf">Windsurf</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <hr className="border-zinc-800/80" style={{ borderColor: 'var(--glass-border)' }} />
-
-              {/* Red Team Audit */}
-              <div className="space-y-3">
-                <span className="text-sm font-bold text-[var(--text-main)] flex items-center gap-1.5">
-                  <SvgIcon name="lock" className="w-3.5 h-3.5 text-[var(--text-main)] shrink-0" />
-                  <span>Security & Performance</span>
-                </span>
-                <p className="text-xs text-[var(--text-muted)] leading-normal">
-                  Toggle on-demand security auditing to scan code templates for vulnerabilities, database race conditions, and performance bottlenecks:
-                </p>
-                <label className="flex items-center gap-3 cursor-pointer text-[var(--text-main)] hover:brightness-110 select-none w-fit pt-1">
-                  <input 
-                    type="checkbox" 
-                    checked={runRedTeam} 
-                    onChange={(e) => setRunRedTeam(e.target.checked)} 
-                    className="accent-emerald-500 rounded cursor-pointer w-5 h-5"
-                  />
-                  <span className="font-bold text-xs text-[var(--text-main)]">Run Red-Team Security Audit</span>
+                <label className="flex items-center gap-3 text-[12px] text-[var(--text-main)]">
+                  <input type="checkbox" checked={runRedTeam} onChange={(event) => setRunRedTeam(event.target.checked)} className="h-4 w-4 accent-[var(--accent-text)]" />
+                  <span>Include security and performance review in plans</span>
                 </label>
-              </div>
+              </section>
             </div>
-
-            {/* Footer */}
-            <div className="p-4 border-t border-zinc-800 flex gap-3.5" style={{ borderColor: 'var(--input-border)' }}>
+            <div className="flex gap-2 border-t border-[var(--glass-border)] p-3">
               <button
+                type="button"
                 onClick={() => {
                   setSelectedStack([]);
                   setRunRedTeam(false);
@@ -3049,18 +2869,15 @@ export default function VibeHatchWizard() {
                   setAgentType('generic');
                   localStorage.setItem('vibe_hatch_agent_type', 'generic');
                 }}
-                className={`flex-1 py-3 rounded-xl transition cursor-pointer font-bold text-xs ${theme === 'dark' ? 'bg-zinc-800 hover:bg-zinc-750 text-zinc-300' : 'bg-slate-200 hover:bg-slate-350 text-slate-850'}`}
+                className="flex-1 rounded-lg border border-[var(--input-border)] py-2 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-main)]"
               >
-                Reset All
+                Reset
               </button>
-              <button
-                onClick={() => setIsStackDrawerOpen(false)}
-                className="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-black transition cursor-pointer font-bold text-xs"
-              >
-                Apply Settings
+              <button type="button" onClick={() => setIsStackDrawerOpen(false)} className="flex-1 rounded-lg bg-[var(--btn-primary-bg)] py-2 text-[12px] font-medium text-[var(--btn-primary-fg)] hover:opacity-85">
+                Done
               </button>
             </div>
-          </div>
+          </aside>
         </>
       )}
     </div>

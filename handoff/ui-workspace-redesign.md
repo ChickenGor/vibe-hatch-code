@@ -1,0 +1,43 @@
+# UI workspace redesign handoff
+
+Date: 2026-12-23
+Workstream: UI & UX
+
+## Direction implemented
+
+Moved the shell from a chat-first workspace to a task/decision-first hybrid inspired by Paperclip’s interaction model: persistent workspace navigation, a unified work queue, focused work-item detail, explicit human approval states, and a calm neutral visual system. Council conversation and plan generation remain first-class, but sit inside the Team room and plan detail rather than defining the whole layout.
+
+## Changed files
+
+- `app/page.js` — new shell, views, work queue, detail panel, decision dialog, budgets view, restyled settings, room settings drawer, per-project plan generation state, project-scoped delayed message routing, session-only warnings.
+- `app/project-work.js` — reduced to a controlled project-memory editor (`value`, `onChange`, `error`) used in room settings; task state now lives in the page workspace and keeps the existing `vibe_hatch_work_<project>` localStorage shape.
+- `app/globals.css` — neutral dark/light semantic tokens, system sans typography, flat surfaces/controls, focus-visible ring, reduced-motion support, removed light-mode `!important` black override and glow/glass styling.
+- `app/layout.js` — system UI sans stack through `--font-jakarta`; no build-time Google Fonts fetch.
+- `DESIGN.md` — updated durable direction, layout, visual rules, and interaction rules.
+- `handoff/ui-workspace-redesign.md` — this note.
+
+## Behavior notes
+
+- Default view is `Work`, combining Plans, Decisions, and Tasks; `Decisions`, `Plans`, and `Tasks` are filtered views of the same queue.
+- Fresh projects show one composer with starter prompts. Team room keeps single-role send and Ask council in one composer, with existing phase labels.
+- Selecting a queue row opens a desktop side pane (≥1280px) or full-screen panel below that. Plan detail preserves Spec Sheet, File Explorer/Monaco editing, checkpoints, copy/download, and refinement.
+- Tasks keep the manual `proposed → approved → working → review → done` flow plus reject/re-propose, with history and explicit “does not run an agent” copy.
+- Recording a decision now uses a titled dialog instead of `window.prompt` and opens the decision detail with handoff copy/download preview.
+- Plan generation is tracked per project in `compilingProjects`. A delayed result is written to the initiating project’s version map and only updates the active view if the user is still on that project.
+- Delayed chat and council replies route to the initiating project’s conversation rather than the active project after a switch.
+- Session-only truth is shown in the sidebar and header, and `beforeunload` warns when session work exists. Projects, chats, and plans are still not persisted.
+- Legacy free-tier quota display/modal and prompt-parameters modal were removed from the UI. Prompt-mode/detail/agent state remains in code but no longer appears as visible controls; tech context and Red Team remain under Room settings.
+
+## Verification
+
+- `npx --yes esbuild@0.25.0 app/page.js app/project-work.js --loader:.js=jsx --format=esm --outdir=...` — syntax transform passed.
+- `npm test --silent` — 26/26 passing.
+- `git diff --check` — clean for changed source files.
+
+## Not verified / open
+
+- No visual browser pass yet: localhost:3000 was not running, and the workspace `node_modules` directory is empty in this environment so `next build` / dev server could not be started here. Needs a browser check at 1440 and 390 widths in both themes, plus keyboard/focus review.
+- Plan → task proposal and plan-version linking are still pending the backend contract. Task schema/UI already has a `sourcePlanVersion` display slot but no generator yet.
+- New project and rename project still use browser prompts.
+- Council/chat loading state is still global while running; only plan generation is per-project.
+- Persistence decision remains open (browser-local or server-side); UI currently labels the limitation.

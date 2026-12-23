@@ -1,5 +1,11 @@
 # Current development state
 
+## Detailed implementation plan verification
+
+- The plan button and preview refinement use the dedicated `implementation_plan` mode of `/api/compile`. Each request uses the selected role’s provider and model, project memory, tasks, decisions, and the conversation. Refinement sends the selected Markdown version and requests a complete revised document.
+- In a local browser with controlled responses, a project with zero recorded decisions generated a plan, previewed it, downloaded byte-identical Markdown, and previewed a revision. Simulated upstream checks exercised the provider adapters and confirmed that output-limit failures return an error.
+- A simulated council request streamed a successful role reply before a stalled role reached the 20-second deadline. The final event preserved that reply and included the decision. Live local Ollama plan requests timed out at 105 seconds with two installed models. Paid providers were not called.
+
 ## Product direction
 
 Vibe Hatch is evolving from a prompt generator into a BYOK AI product-team workspace. Users connect their own model providers, assign models to team roles, discuss product and engineering decisions, and hand approved work to coding agents such as OpenCode.

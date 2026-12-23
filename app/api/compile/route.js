@@ -7,8 +7,68 @@ import { createXai } from '@ai-sdk/xai';
 import { createOpenAI } from '@ai-sdk/openai'; // Used for Kimi & OpenAI
 import { createGroq } from '@ai-sdk/groq';
 import { createMistral } from '@ai-sdk/mistral';
-import { togetherai } from '@ai-sdk/togetherai';
+import { createTogetherAI } from '@ai-sdk/togetherai';
 import { createMoonshotAI } from '@ai-sdk/moonshotai';
+import { SUPPORTED_COUNCIL_PROVIDERS } from '../../../lib/council-validation';
+
+export const maxDuration = 120;
+
+const implementationPlanSystem = `Write a complete, standalone implementation plan in raw Markdown. Use these sections:
+1. Project goal and confirmed requirements
+2. User flows, including relevant failure and recovery paths
+3. Non-goals
+4. Architecture and rationale, including trade-offs
+5. Data models, ownership, and persistence where relevant
+6. Suggested file structure and responsibilities
+7. Ordered implementation tasks, each with observable, testable acceptance criteria
+8. Testing
+9. Deployment and rollback
+10. Risks, remaining council dissent, and evidence that would change the recommendation
+11. Assumptions and open questions
+Ground the plan in the supplied project context. Distinguish confirmed requirements from assumptions, proposed tasks, and council recommendations. A project may have no recorded decisions. Avoid inventing a stack, repository structure, or decisions as established facts.
+When revising, use the supplied Markdown as the baseline, apply the requested changes and their consequences throughout the document, and retain relevant unchanged details. Return the entire document every time. Do not return a diff, summary, or conversational preamble.`;
+
+async function compileImplementationPlan(body, signal) {
+  const { provider, modelId, customApiKey, context, existingPlan, refinement } = body;
+  if (!SUPPORTED_COUNCIL_PROVIDERS.has(provider) || typeof modelId !== 'string' || !modelId.trim()) {
+    return NextResponse.json({ error: 'Select a supported provider and model for this role.' }, { status: 400 });
+  }
+  if (provider !== 'ollama' && (typeof customApiKey !== 'string' || !customApiKey.trim())) {
+    return NextResponse.json({ error: 'Connect the selected role’s provider before generating a plan.' }, { status: 401 });
+  }
+  if (typeof context !== 'string' || !context.trim() ||
+    (refinement !== undefined && (typeof refinement !== 'string' || !refinement.trim() ||
+      typeof existingPlan !== 'string' || !existingPlan.trim()))) {
+    return NextResponse.json({ error: 'Provide project context and the current plan when requesting a revision.' }, { status: 400 });
+  }
+
+  const timeout = AbortSignal.timeout(105_000);
+  try {
+    const { text, usage, finishReason } = await generateText({
+      model: getModelInstance(provider, customApiKey, modelId),
+      system: implementationPlanSystem,
+      prompt: refinement
+        ? `${context}\n\nExisting implementation plan:\n${existingPlan}\n\nRequested revision:\n${refinement}`
+        : `${context}\n\nGenerate the implementation plan.`,
+      maxOutputTokens: 12000,
+      maxRetries: 0,
+      abortSignal: AbortSignal.any([signal, timeout]),
+    });
+    if (finishReason === 'length') {
+      return NextResponse.json({ error: 'The model hit its output limit before completing the plan.' }, { status: 502 });
+    }
+    if (!text?.trim() || finishReason === 'content-filter' || finishReason === 'error') {
+      return NextResponse.json({ error: 'The model did not return a usable implementation plan.' }, { status: 502 });
+    }
+    return NextResponse.json({ result: text, usage });
+  } catch {
+    return NextResponse.json({
+      error: timeout.aborted
+        ? 'The selected model timed out while writing the implementation plan.'
+        : 'The selected model could not write the implementation plan. Check the connection and model assignment.',
+    }, { status: timeout.aborted ? 504 : 502 });
+  }
+}
 
 // Helper function to dynamically initialize the chosen AI provider
 function getModelInstance(provider, apiKey, modelId) {
@@ -41,7 +101,7 @@ function getModelInstance(provider, apiKey, modelId) {
         baseURL: 'https://api.perplexity.ai',
         apiKey
       });
-      return perplexity(modelId || 'llama-3.1-sonar-large-128k-online'); // Live web browsing!
+      return perplexity.chat(modelId || 'llama-3.1-sonar-large-128k-online');
 
     case 'openrouter':
       const openrouterChat = createOpenAI({
@@ -49,11 +109,10 @@ function getModelInstance(provider, apiKey, modelId) {
         baseURL: 'https://openrouter.ai/api/v1',
         apiKey
       });
-      return openrouterChat(modelId || 'openai/gpt-4o-mini');
+      return openrouterChat.chat(modelId || 'openai/gpt-4o-mini');
 
     case 'together':
-      const together = createTogetherAI({ apiKey });
-      return together(modelId || 'Qwen/Qwen2.5-72B-Instruct-Turbo'); // Top open-source coding benchmark winner
+      return createTogetherAI({ apiKey })(modelId || 'Qwen/Qwen2.5-72B-Instruct-Turbo');
 
     case 'ollama':
       // 100% Free, Offline, and Local! (No API key needed)
@@ -62,7 +121,7 @@ function getModelInstance(provider, apiKey, modelId) {
         baseURL: 'http://localhost:11434/v1',
         apiKey: 'ollama' // Ollama doesn't need a real key, just a dummy string
       });
-      return ollama(modelId || 'qwen2.5-coder:32b')
+      return ollama.chat(modelId || 'qwen2.5-coder:32b');
 
     //=======================================
     //  EXISTING BIG 3 
@@ -176,6 +235,9 @@ const PERSISTENCE_SPECS = {
 export async function POST(req) {
   try {
     const body = await req.json();
+    if (body?.kind === 'implementation_plan') {
+      return await compileImplementationPlan(body, req.signal);
+    }
 
     const {
       promptMode = 'new_project',
@@ -511,7 +573,7 @@ This prompt template is intended for the user to copy and feed into another AI (
       system: systemInstruction + (systemNudge ? `\n\nCustom parameter instruction: ${systemNudge}` : ''),
       messages: messages,
       temperature,
-      maxTokens: maxTokens ? parseInt(maxTokens) : undefined,
+      maxOutputTokens: promptDetail === 'detailed' ? 12000 : (maxTokens ? parseInt(maxTokens) : 6000),
     });
 
     return NextResponse.json({ 

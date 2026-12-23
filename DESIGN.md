@@ -1,0 +1,36 @@
+# Vibe Hatch Code design
+
+Vibe Hatch Code is a task- and decision-first workspace for a founder working with a four-role AI council. The primary surfaces are the project’s work queue, work-item detail, team room, and budgets. Conversation and planning are evidence attached to decisions and tasks, not the whole product.
+
+The interaction model takes cues from [Paperclip](https://github.com/paperclipai/paperclip): persistent navigation, a scannable work queue, clear ownership and status, explicit approval gates, and a calm neutral surface. It does not copy Paperclip’s branding or company/org-chart metaphor.
+
+## Information architecture
+
+- **Left sidebar**: project switcher, primary navigation (`Work`, `Decisions`, `Plans`, `Tasks`, `Team`, `Budgets`), appearance toggle, settings, and a plain session-only notice.
+- **Main area**: selected view. `Work` is the default and combines plans, decisions, and tasks into one queue. Fresh projects show one composer and starter prompts instead of an empty dashboard.
+- **Work-item detail**: opens on selecting a row as a side panel on desktop and a full-screen panel on mobile. It holds Overview content (decision, task criteria/history, or plan document) and the relevant actions.
+- **Team room**: the council conversation. Council phases remain `Initial view`, `Cross-examination`, and `Council decision`. Plan generation stays a separate action.
+- **Settings**: Connections and Team roles remain distinct tabs in the full-screen settings sheet. Room settings (project memory, discussion parameters, plan context) are a contextual drawer from the Team room.
+
+## Visual system
+
+- Source of truth for tokens and shared styles: [app/globals.css](app/globals.css).
+- Use the local token scale: `--bg-main`, `--bg-surface`, `--bg-elevated`, `--text-main`, `--text-muted`, `--text-dim`, `--input-*`, `--choice-*`, `--tone-*`, and `--btn-primary-*`.
+- Dark mode is the default; light mode is applied with `.light-mode`. Both themes use semantic tokens rather than overrides.
+- Typography uses the system sans stack set in [app/layout.js](app/layout.js); monospace is reserved for IDs, file paths, and model labels. Avoid build-time Google Fonts. Minimum readable body size is 12–13px; headings are 15–30px.
+- Surfaces are flat with 1px borders, 8–12px radii, and minimal or no shadow. Do not add glass blur, gradients, glow dots, or decorative pulse animations.
+- One restrained green accent is reserved for selection, focus, and small status emphasis. Primary buttons use the neutral high-contrast button tokens.
+- Status always includes a text label and a tone token; color alone is never the signal.
+
+## Interaction rules
+
+- **Fresh room**: one composer is the primary action. Choosing a starter fills the composer without sending.
+- **Council**: single-role and council sends share one composer. `Ask council` is the primary button and shows the request estimate. Partial role failures preserve successful replies and show an inline note.
+- **Plans**: generation is bound to the project that started it. Switching projects never moves a delayed result into another project. The project switcher indicates background generation.
+- **Tasks**: a task is proposed, then explicitly approved, then moved manually through `working → review → done` (or rejected/re-proposed). Approval never starts an agent; the UI states this.
+- **Decisions**: recording opens a titled dialog instead of a browser prompt. A recorded decision links to its handoff preview.
+- **Trust**: projects, chats, and plans are session-only unless persistence is implemented. Label that clearly and warn before unload when session work exists. Decisions, tasks, keys, and settings stay in browser storage.
+
+## Visual verification
+
+For shared UI changes, inspect dark and light themes, wide desktop and ~390px widths, keyboard focus order, overflow, and the empty, loading, error, partial-failure, and populated states. Mock provider responses or use local fixtures when provider output is needed for a visual check.

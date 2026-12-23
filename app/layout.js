@@ -11,7 +11,7 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" style={{ '--font-jakarta': 'Arial, Helvetica, sans-serif' }}>
+    <html lang="en" style={{ '--font-jakarta': 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' }}>
       <body className="antialiased">
         {children}
       </body>
